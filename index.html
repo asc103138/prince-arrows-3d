@@ -1467,7 +1467,8 @@
       const nearPlayer = Math.hypot(playerX - px, playerZ - pz) < 4.5;
       if (nearPlayer && role !== 'king' && !activeCue) {
         const targetYaw = Math.atan2(playerX - px, playerZ - pz);
-        yaw = baseYaw + Math.sin(targetYaw - baseYaw) * 0.55;
+        const dYaw = Math.atan2(Math.sin(targetYaw - baseYaw), Math.cos(targetYaw - baseYaw));
+        yaw = baseYaw + dYaw * 0.55;
       }
     }
 
@@ -2300,8 +2301,9 @@
         state.player.vx = 0; state.player.vz = 0;
         state.player.velYaw = 0; state.player.velPitch = 0;
         // 自動微調至各幕最佳舞台觀賞位置，確保角色全身與手部括號動作不被遮擋
-        const viewSpotX = state.act === 1 ? -0.15 : (state.act === 2 ? -0.45 : 0.0);
-        const viewSpotZ = state.act === 1 ? -2.40 : (state.act === 2 ? 7.25 : -1.55);
+        // 第二幕王子們面向 +Z 爭吵、王后從帳門(+Z方向)走出來，故機位設於王子前方 z=13.85 回望舞台正面
+        const viewSpotX = state.act === 1 ? -0.15 : (state.act === 2 ? -1.25 : 0.0);
+        const viewSpotZ = state.act === 1 ? -2.40 : (state.act === 2 ? 13.85 : -1.55);
         state.player.x += (viewSpotX - state.player.x) * Math.min(1, dt * 3.2);
         state.player.z += (viewSpotZ - state.player.z) * Math.min(1, dt * 3.2);
         state.player.y += (BASE_EYE_Y - state.player.y) * Math.min(1, dt * 4.0);
