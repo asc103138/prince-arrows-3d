@@ -1,0 +1,2663 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>第九課：王子折箭 — 三幕劇沉浸式 3D 舞台閱讀體驗</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #070b14;
+    font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+    color: #f4ebd9;
+  }
+  #glcanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 啟動畫面 */
+  #launch-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: radial-gradient(circle at 50% 35%, rgba(42, 27, 16, 0.88), rgba(7, 11, 20, 0.97));
+    backdrop-filter: blur(8px);
+    text-align: center;
+    transition: opacity 0.8s ease;
+  }
+  #launch-screen.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .launch-badge {
+    font-size: 13px;
+    letter-spacing: 3px;
+    color: #e6b86a;
+    border: 1px solid rgba(230, 184, 106, 0.45);
+    padding: 4px 14px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+    background: rgba(230, 184, 106, 0.08);
+  }
+  .launch-title {
+    font-size: clamp(28px, 5vw, 46px);
+    font-weight: 800;
+    letter-spacing: 4px;
+    color: #fff3dc;
+    text-shadow: 0 4px 24px rgba(235, 145, 55, 0.45);
+    margin-bottom: 14px;
+  }
+  .launch-intro {
+    max-width: 560px;
+    font-size: clamp(14px, 2.2vw, 17px);
+    line-height: 1.85;
+    color: #dfd3be;
+    margin-bottom: 18px;
+    background: rgba(20, 14, 10, 0.55);
+    border-left: 3px solid #e6b86a;
+    padding: 14px 18px;
+    border-radius: 0 10px 10px 0;
+    text-align: left;
+  }
+  .launch-controls {
+    font-size: 13px;
+    color: #b7c2d6;
+    margin-bottom: 24px;
+    line-height: 1.6;
+  }
+  .btn-primary {
+    cursor: pointer;
+    border: none;
+    padding: 13px 32px;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #1c1108;
+    background: linear-gradient(135deg, #f6d083, #d98a36);
+    border-radius: 999px;
+    box-shadow: 0 8px 28px rgba(217, 138, 54, 0.45);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 32px rgba(230, 165, 75, 0.6);
+  }
+  .btn-primary:active {
+    transform: scale(0.97);
+  }
+
+  /* 幕起幕落轉場簾幕 */
+  #curtain-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #05070c;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s ease;
+    text-align: center;
+    padding: 24px;
+  }
+  #curtain-overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .curtain-act {
+    font-size: 16px;
+    letter-spacing: 6px;
+    color: #e6b86a;
+    margin-bottom: 10px;
+  }
+  .curtain-title {
+    font-size: clamp(26px, 4.5vw, 40px);
+    font-weight: 800;
+    color: #fff3dc;
+    letter-spacing: 3px;
+    margin-bottom: 10px;
+  }
+  .curtain-sub {
+    font-size: 15px;
+    color: #bfb5a2;
+    max-width: 500px;
+    line-height: 1.7;
+  }
+
+  /* 完整氛圍 HUD */
+  #hud {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .hud-top-left {
+    position: absolute;
+    top: max(14px, env(safe-area-inset-top));
+    left: max(14px, env(safe-area-inset-left));
+    background: rgba(12, 14, 22, 0.74);
+    border: 1px solid rgba(230, 184, 106, 0.35);
+    backdrop-filter: blur(8px);
+    border-radius: 12px;
+    padding: 10px 14px;
+    max-width: 320px;
+    pointer-events: auto;
+  }
+  .hud-act-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+  .hud-act-badge {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f6d083;
+    letter-spacing: 1px;
+  }
+  .hud-progress {
+    font-size: 12px;
+    font-weight: 700;
+    color: #7ee3b8;
+    background: rgba(126, 227, 184, 0.14);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .hud-env-row {
+    font-size: 12px;
+    color: #b7c2d6;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .hud-hint-bar {
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #ffe9b8;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    padding-top: 6px;
+    line-height: 1.45;
+  }
+
+  .hud-top-right {
+    position: absolute;
+    top: max(14px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
+    display: flex;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .hud-btn {
+    cursor: pointer;
+    background: rgba(12, 14, 22, 0.74);
+    border: 1px solid rgba(230, 184, 106, 0.4);
+    color: #f4ebd9;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    backdrop-filter: blur(8px);
+  }
+
+  /* 準心與焦點名稱 */
+  #crosshair-wrap {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .crosshair-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 240, 210, 0.85);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
+  }
+  .crosshair-dot.active {
+    width: 12px;
+    height: 12px;
+    border-color: #f6d083;
+    background: rgba(246, 208, 131, 0.55);
+  }
+  #focus-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff3dc;
+    background: rgba(12, 14, 22, 0.8);
+    border: 1px solid rgba(230, 184, 106, 0.45);
+    padding: 4px 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  #focus-label.visible {
+    opacity: 1;
+  }
+
+  /* 互動按鈕（靠近目標角色／物件時浮現） */
+  #interact-btn {
+    position: absolute;
+    bottom: max(118px, 17vh);
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: auto;
+    cursor: pointer;
+    display: none;
+    background: linear-gradient(135deg, #f6d083, #d98a36);
+    color: #1c1108;
+    border: 2px solid #fff3dc;
+    border-radius: 999px;
+    padding: 10px 26px;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    box-shadow: 0 6px 22px rgba(217, 138, 54, 0.55);
+    animation: pulseBtn 1.5s infinite ease-in-out;
+  }
+  @keyframes pulseBtn {
+    0%, 100% { transform: translateX(-50%) scale(1); }
+    50% { transform: translateX(-50%) scale(1.05); }
+  }
+
+  /* 下方半透明「劇本字幕對話框」（不遮住中央 3D 角色） */
+  #dialogue-bar {
+    position: fixed;
+    bottom: max(22px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(740px, 92vw);
+    z-index: 35;
+    display: none;
+    background: rgba(14, 12, 10, 0.82);
+    border: 1.5px solid rgba(230, 184, 106, 0.6);
+    backdrop-filter: blur(10px);
+    border-radius: 16px;
+    padding: 16px 20px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75);
+    cursor: pointer;
+  }
+  #dialogue-bar.open {
+    display: block;
+  }
+  .dlg-speaker {
+    display: inline-block;
+    font-size: 14px;
+    font-weight: 800;
+    color: #1c1108;
+    background: linear-gradient(135deg, #f6d083, #d98a36);
+    padding: 3px 12px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+    letter-spacing: 1px;
+  }
+  .dlg-text {
+    font-size: clamp(15px, 2.3vw, 18px);
+    line-height: 1.7;
+    color: #fff6e6;
+    margin-bottom: 8px;
+  }
+  .dlg-stage-dir {
+    color: #9df5c8;
+    background: rgba(110, 225, 170, 0.14);
+    border: 1px solid rgba(110, 225, 170, 0.38);
+    padding: 1px 7px;
+    border-radius: 6px;
+    font-size: 0.92em;
+    font-weight: 700;
+    margin-right: 4px;
+  }
+  .dlg-next {
+    text-align: right;
+    font-size: 13px;
+    font-weight: 700;
+    color: #f6d083;
+    letter-spacing: 1px;
+  }
+
+  /* 手機觸控搖桿與升降鈕 */
+  #touch-joystick {
+    position: absolute;
+    bottom: max(22px, env(safe-area-inset-bottom));
+    left: max(22px, env(safe-area-inset-left));
+    width: 110px;
+    height: 110px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1.5px solid rgba(230, 184, 106, 0.4);
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #joystick-knob {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #f6d083, #b56d23);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  }
+  #touch-ascend {
+    position: absolute;
+    bottom: max(26px, env(safe-area-inset-bottom));
+    right: max(22px, env(safe-area-inset-right));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: auto;
+  }
+  .elev-btn {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(230, 184, 106, 0.5);
+    background: rgba(12, 14, 22, 0.72);
+    color: #f6d083;
+    font-size: 18px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* 幕落小測驗與折箭儀式彈窗 */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(6, 8, 14, 0.78);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.open {
+    display: flex;
+  }
+  .modal-card {
+    width: 100%;
+    max-width: 560px;
+    max-height: 88vh;
+    overflow-y: auto;
+    background: linear-gradient(160deg, #1b1612, #111520);
+    border: 1.5px solid rgba(230, 184, 106, 0.55);
+    border-radius: 16px;
+    padding: 20px 22px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    border-bottom: 1px solid rgba(230, 184, 106, 0.25);
+    padding-bottom: 10px;
+  }
+  .modal-title {
+    font-size: 19px;
+    font-weight: 800;
+    color: #f6d083;
+  }
+  .modal-close {
+    cursor: pointer;
+    background: rgba(255,255,255,0.08);
+    border: none;
+    color: #dcd3c2;
+    font-size: 18px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+  .clue-box {
+    background: rgba(230, 184, 106, 0.08);
+    border-left: 3px solid #e6b86a;
+    padding: 12px 14px;
+    border-radius: 0 10px 10px 0;
+    font-size: 15px;
+    line-height: 1.75;
+    color: #f4ebd9;
+    margin-bottom: 12px;
+  }
+  .vocab-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .vocab-chip {
+    cursor: pointer;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(126, 227, 184, 0.12);
+    border: 1px solid rgba(126, 227, 184, 0.4);
+    color: #9df0cb;
+  }
+  .vocab-detail {
+    display: none;
+    font-size: 13px;
+    line-height: 1.6;
+    background: rgba(10, 22, 20, 0.7);
+    border: 1px solid rgba(126, 227, 184, 0.35);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    color: #d6f5e8;
+  }
+  .vocab-detail.show { display: block; }
+  .quiz-q {
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff3dc;
+    margin-bottom: 10px;
+    line-height: 1.55;
+  }
+  .quiz-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .quiz-opt {
+    cursor: pointer;
+    text-align: left;
+    padding: 11px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.05);
+    color: #f4ebd9;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .quiz-opt:hover {
+    background: rgba(230, 184, 106, 0.16);
+    border-color: rgba(230, 184, 106, 0.55);
+  }
+  .quiz-feedback {
+    margin-top: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+    padding: 10px 12px;
+    border-radius: 10px;
+    display: none;
+  }
+  .quiz-feedback.err {
+    display: block;
+    background: rgba(235, 95, 85, 0.16);
+    border: 1px solid rgba(235, 95, 85, 0.5);
+    color: #ffb8b2;
+  }
+  .quiz-feedback.ok {
+    display: block;
+    background: rgba(110, 220, 165, 0.16);
+    border: 1px solid rgba(110, 220, 165, 0.5);
+    color: #a9f5cf;
+  }
+  .ritual-stage { text-align: center; padding: 8px 4px; }
+  .arrow-svg-wrap {
+    margin: 14px auto;
+    height: 100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .power-bar-bg {
+    width: 100%;
+    height: 14px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 10px 0 16px;
+    border: 1px solid rgba(230,184,106,0.35);
+  }
+  .power-bar-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #e69d45, #ffe28a);
+    transition: width 0.08s linear;
+  }
+  .summary-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-size: 13px;
+  }
+  .summary-table th, .summary-table td {
+    border: 1px solid rgba(230, 184, 106, 0.28);
+    padding: 8px 10px;
+    text-align: left;
+    line-height: 1.5;
+  }
+  .summary-table th {
+    background: rgba(230, 184, 106, 0.16);
+    color: #f6d083;
+  }
+  #webgl-error {
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: #0b0e17;
+    color: #f4ebd9;
+    padding: 24px;
+    text-align: center;
+    font-size: 17px;
+    line-height: 1.8;
+  }
+</style>
+</head>
+<body>
+<canvas id="glcanvas"></canvas>
+
+<div id="webgl-error">
+  您的瀏覽器或裝置目前不支援 WebGL2，或繪圖環境已中斷。<br>
+  請嘗試更新瀏覽器或重新整理頁面以體驗《王子折箭》3D 場景。
+</div>
+
+<!-- 啟動畫面 -->
+<div id="launch-screen">
+  <div class="launch-badge">翰林版國語四上・第九課（三幕劇）</div>
+  <h1 class="launch-title">王子折箭：王庭大帳夜</h1>
+  <div class="launch-intro">
+    古時候，有位勇敢善戰的國王生了重病，擔心自己撐不到明年春天。他憂心四位王子表面和平、背地裡卻勾心鬥角，於是與王后設下一計，準備在深夜的王庭大帳中，給孩子們上最後一堂課……
+  </div>
+  <div class="launch-controls">
+    📱 手機：左下搖桿移動・右側滑動轉視角・右下升降<br>
+    💻 電腦：WASD 移動・滑鼠拖曳轉視角・Q/E 升降・Shift 加速
+  </div>
+  <button id="btn-enter" class="btn-primary">走進國王房間（第一幕）</button>
+</div>
+
+<!-- 幕起幕落轉場簾幕 -->
+<div id="curtain-overlay">
+  <div id="curtain-act" class="curtain-act">第一幕・幕起</div>
+  <div id="curtain-title" class="curtain-title">國王的煩惱</div>
+  <div id="curtain-sub" class="curtain-sub">地點：國王房間｜走近頭頂有金色光標的國王，聽聽他的心事。</div>
+</div>
+
+<!-- 完整氛圍 HUD -->
+<div id="hud">
+  <div class="hud-top-left">
+    <div class="hud-act-row">
+      <span id="hud-act" class="hud-act-badge">第一幕｜國王房間</span>
+      <span id="hud-progress" class="hud-progress">劇情進度 1 / 3</span>
+    </div>
+    <div class="hud-env-row">
+      <span id="hud-temp">夜溫 -2°C</span>
+      <span id="hud-wind">風速 4.2 m/s</span>
+      <span id="hud-zone">位置：國王房間</span>
+    </div>
+    <div id="hud-task" class="hud-hint-bar">提示：請走近病榻上的【國王】對話</div>
+  </div>
+
+  <div class="hud-top-right">
+    <button id="btn-mute" class="hud-btn">🔊 音效：開</button>
+  </div>
+
+  <div id="crosshair-wrap">
+    <div id="crosshair-dot" class="crosshair-dot"></div>
+    <div id="focus-label">國王</div>
+  </div>
+
+  <button id="interact-btn">與角色對話</button>
+
+  <div id="touch-joystick">
+    <div id="joystick-knob"></div>
+  </div>
+
+  <div id="touch-ascend">
+    <button id="btn-up" class="elev-btn" title="升高">▲</button>
+    <button id="btn-down" class="elev-btn" title="下降">▼</button>
+  </div>
+</div>
+
+<!-- 下方半透明劇本字幕對話框 -->
+<div id="dialogue-bar">
+  <div id="dlg-speaker" class="dlg-speaker">國王</div>
+  <div id="dlg-text" class="dlg-text"></div>
+  <div class="dlg-next">點擊繼續下一句 ▶</div>
+</div>
+
+<!-- 幕落小測驗彈窗 -->
+<div id="quiz-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div id="qm-title" class="modal-title">幕落理解檢核</div>
+      <button id="qm-close" class="modal-close" style="display:none;">✕</button>
+    </div>
+    <div id="qm-clue" class="clue-box"></div>
+    <div id="qm-vocab-row" class="vocab-row"></div>
+    <div id="qm-vocab-detail" class="vocab-detail"></div>
+    <div id="qm-question" class="quiz-q"></div>
+    <div id="qm-options" class="quiz-options"></div>
+    <div id="qm-feedback" class="quiz-feedback"></div>
+  </div>
+</div>
+
+<!-- 第三幕折箭儀式與總結彈窗 -->
+<div id="ritual-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div id="rm-title" class="modal-title">第三幕｜折箭儀式</div>
+      <button id="rm-close" class="modal-close">✕</button>
+    </div>
+    <div id="rm-body" class="ritual-stage"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. 課文三幕劇劇本與幕落測驗資料（逐字對齊翰林四上 L09 PDF）
+  // =========================================================================
+  const SCRIPTS = {
+    act1_king: [
+      { speaker: '旁白', focus: 'king', cue: 'act1_start', talkers: [], text: '（幕起時，國王躺在床上，王后坐在床前。）古時候，有位國王勇敢善戰，受到人民的敬愛。但是，國王生了重病，王子們為了王位而爭吵不休。' },
+      { speaker: '國王', focus: 'king', cue: 'king_sick_speak', talkers: ['king'], text: '王后，這個冬天特別寒冷，我恐怕撐不到明年春天了。' },
+      { speaker: '旁白', focus: 'queen', cue: 'queen_hold_tears', talkers: [], text: '（王后強忍著淚水坐在床前，請走近並點擊【王后】。）' }
+    ],
+    act1_queen: [
+      { speaker: '王后', focus: 'queen', cue: 'queen_hold_tears', talkers: ['queen'], text: '（強忍淚水）大王，您一定會康復的。王子們都在房外為您祈福。' },
+      { speaker: '國王', focus: 'king', cue: 'king_sigh', talkers: ['king'], text: '唉！我的身體我清楚，我的孩子我了解。王子多，煩惱多。兄弟相爭太過火，勾心鬥角不合作。' },
+      { speaker: '國王', focus: 'king', cue: 'king_troubled', talkers: ['king'], text: '（表情苦惱）他們表面上和平相處，背地裡卻像一盤散沙，禁不起考驗。' },
+      { speaker: '旁白', focus: 'bow', cue: 'king_look_bow', talkers: [], text: '（國王看著掛在牆上的弓箭！請走近並點擊軟榻右後方牆上的【弓箭】。）' }
+    ],
+    act1_bow: [
+      { speaker: '國王', focus: 'king', cue: 'king_look_bow', talkers: ['king'], text: '（看著掛在牆上的弓箭）我想到了！' },
+      { speaker: '旁白', focus: 'queen', cue: 'whisper_nod_leave', talkers: ['king'], text: '（國王在王后耳邊說了幾句話，王后點點頭，起身離開，幕下。）' }
+    ],
+    act2_princes: [
+      { speaker: '旁白', focus: 'queen', cue: 'queen_peek_listen', talkers: [], text: '（幕起時，王子們在吵架，王后在門後偷聽。）王后請人送來幾袋箭，聽見門外傳來王子們的爭吵聲。' },
+      { speaker: '大王子・可強', focus: 'p1', cue: 'p1_flex', talkers: ['p1'], text: '我排第一，最有力氣；我當國王，大家都服氣。' },
+      { speaker: '二王子・可忠', focus: 'p2', cue: 'p2_salute', talkers: ['p2'], text: '哼！你老是以大欺小，連哥哥都當不好，還想當國王。我對父王最忠心，才最適合當國王。' },
+      { speaker: '三王子・可仁', focus: 'p3', cue: 'p3_point_self', talkers: ['p3'], text: '父王還在位，兩位哥哥就想要王位。國王心地要善良，就像我這樣。（手指自己）' },
+      { speaker: '四王子・可智', focus: 'p4', cue: 'p4_point_each', talkers: ['p4'], text: '（說到誰就把手指向誰）父王說過，大哥力氣大，但是心眼小；二哥忠心不二，卻不分善惡；三哥心地良善，可是做事懶散。' },
+      { speaker: '四王子・可智', focus: 'p4', cue: 'p4_proud', talkers: ['p4'], text: '三位哥哥別發火，父王一定把王位傳給我。' },
+      { speaker: '可強、可忠、可仁', focus: 'p2', cue: 'three_angry_shout', talkers: ['p1','p2','p3'], text: '（生氣大喊）父王肯定傳位給我！' },
+      { speaker: '王后', focus: 'queen', cue: 'queen_walk_out', talkers: ['queen'], text: '（傷心的從門後走出來）孩子們，別吵了！國王有令，要你們立刻晉見。（幕下）' }
+    ],
+    act3_intro: [
+      { speaker: '王子們', focus: 'p2', cue: 'princes_kneel_salute', talkers: ['p1','p2','p3','p4'], text: '（幕起，國王躺在床上，王后坐在床邊，王子們跪在床前，床邊放著箭袋。）孩兒參見父王、母后。' },
+      { speaker: '國王', focus: 'king', cue: 'king_look_p1', talkers: ['king'], text: '在我離開人世前，要給你們上一堂課。（看著可強）來拿一枝箭，把它折斷。' }
+    ],
+    act3_after_one: [
+      { speaker: '大王子・可強', focus: 'p1', cue: 'p1_snap_arrow', talkers: ['p1'], text: '（拿起一枝箭，輕鬆折斷）父王，這太容易了！' },
+      { speaker: '二王子・可忠', focus: 'p2', cue: 'p2_eager_grab', talkers: ['p2'], text: '（搶著說）父王，哥哥會的我都會，把箭折斷我在行，一口氣折十枝都成。' },
+      { speaker: '國王', focus: 'king', cue: 'king_order_ten', talkers: ['king'], text: '王后，拿十枝箭給可忠。' },
+      { speaker: '王后', focus: 'queen', cue: 'queen_give_ten', talkers: ['queen'], text: '（把箭交給可忠）別說大話，做好自己的本分。' }
+    ],
+    act3_after_ten: [
+      { speaker: '旁白', focus: 'p2', cue: 'p2_strain_ten', talkers: [], text: '（可忠使盡全力，仍然折不斷。可強急於表現，從可忠手中搶走箭。）' },
+      { speaker: '大王子・可強', focus: 'p1', cue: 'p1_sweat_ten', talkers: ['p1'], text: '父王，看我的。（可強折到滿頭大汗也折不斷，可仁從他手中搶走箭。）' },
+      { speaker: '三王子・可仁', focus: 'p3', cue: 'p3_shake_ten', talkers: ['p3'], text: '大哥、二哥，你們是不是沒吃飯？表現真讓人失望！（可仁用力到全身發抖，還是無法折斷箭。）' },
+      { speaker: '旁白', focus: 'p4', cue: 'p4_ready_idea', talkers: [], text: '（三位哥哥都折不斷箭！請點擊一旁靈光一閃的【四王子・可智】。）' }
+    ],
+    act3_finale: [
+      { speaker: '四王子・可智', focus: 'p4', cue: 'p4_slap_head', talkers: ['p4'], text: '（靈光一閃，拍頭）父王不是要我們把箭折斷，而是想告訴我們重要的道理。' },
+      { speaker: '國王', focus: 'king', cue: 'king_teach', talkers: ['king'], text: '沒錯！孩子們，一枝箭容易折斷，一把箭就折不斷。不論我把王位傳給誰，你們都要團結一心，守護國家。' },
+      { speaker: '王子們', focus: 'p2', cue: 'princes_bow_low', talkers: ['p1','p2','p3','p4'], text: '（低下頭，異口同聲）孩兒明白了。' },
+      { speaker: '旁白', focus: 'king', cue: 'peace_smile', talkers: [], text: '經由這件事，王子們不再為了王位而爭吵，國王和王后也終於不再煩惱。' },
+      { speaker: '國王、王后、王子們', focus: 'king', cue: 'sing_together', talkers: ['king','queen','p1','p2','p3','p4'], text: '（同聲高唱）王子多，福氣多。兄弟同心來合作，各有所長為家國。【幕落】' }
+    ]
+  };
+
+  const ACT_QUIZZES = {
+    1: {
+      title: '【第一幕・幕落】閱讀理解與生難詞複習',
+      clue: '國王生了重病，擔心兄弟表面和平、背地裡卻像一盤散沙。王后安慰國王後，國王看著牆上的弓箭想出了計策。',
+      vocabs: [
+        { word: '煩惱', desc: '讀音 ㄈㄢˊ ㄋㄠˇ。心裡憂慮不愉快。' },
+        { word: '一盤散沙', desc: '「散」讀 ㄙㄢˇ（多音字：零「散」ㄙㄢˇ／「散」步 ㄙㄢˋ）。形容不團結。' },
+        { word: '恐怕', desc: '表示猜測而且有擔心的感覺。' }
+      ],
+      question: '第一幕中，國王看著牆上的弓箭前，最煩惱的是什麼？',
+      options: [
+        '冬天太冷，帳內沒有足夠的木柴',
+        '王子們表面和平，背地裡卻勾心鬥角、像一盤散沙',
+        '王后沒有辦法安慰他的心情',
+        '自己年輕時不夠勇敢善戰'
+      ],
+      answer: 1,
+      wrongHint: '再想想看！點開上面的「一盤散沙」小卡，國王擔心王子們怎麼相處？',
+      okMsg: '答對了！準備進入【第二幕・幕起：國王房間外】！'
+    },
+    2: {
+      title: '【第二幕・幕落】四王子長短處與多音字檢核',
+      clue: '在國王房間外，可強自認力氣大，可忠自認最忠心，可仁自認心地良善；可智點出三位哥哥的短處後，卻也和大家吵起來，直到王后傳令晉見。',
+      vocabs: [
+        { word: '以大欺小', desc: '仗著自己年長或力氣大，欺負弱小。' },
+        { word: '不分善惡', desc: '「惡」讀 ㄜˋ（壞事）。多音字對照：「好惡分明」讀 ㄨˋ（討厭）。' },
+        { word: '懶散', desc: '「散」讀 ㄙㄢˇ。懶惰散漫，不積極做事。' },
+        { word: '晉見', desc: '讀音 ㄐㄧㄣˋ ㄐㄧㄢˋ。進見尊長或君王。' }
+      ],
+      question: '課文說可忠「忠心不二，卻不分善惡」。下列哪個「惡」字讀音和「善惡」一樣（讀 ㄜˋ）？',
+      options: [
+        '好「惡」分明',
+        '「惡」言傷人',
+        '厭「惡」爭吵',
+        '嫌「惡」懶散'
+      ],
+      answer: 1,
+      wrongHint: '小提示：點開「不分善惡」小卡！表示「壞事、不好」讀 ㄜˋ；表示「討厭」讀 ㄨˋ。',
+      okMsg: '答對了！現在王子們立刻晉見父王，進入【第三幕・幕起：國王房間】！'
+    }
+  };
+
+  // =========================================================================
+  // 2. Web Audio API 程序化音效引擎
+  // =========================================================================
+  class SoundEngine {
+    constructor() {
+      this.ctx = null; this.muted = false; this.started = false;
+      this.windGain = null; this.fireTimer = 0;
+    }
+    init() {
+      if (this.started) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.started = true;
+      const bufSize = this.ctx.sampleRate * 2;
+      const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < bufSize; i++) {
+        const w = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.03 * w) / 1.03;
+        lastOut = data[i]; data[i] *= 2.5;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass'; filter.frequency.value = 340;
+      this.windGain = this.ctx.createGain();
+      this.windGain.gain.value = 0.07;
+      src.connect(filter); filter.connect(this.windGain); this.windGain.connect(this.ctx.destination);
+      src.start();
+    }
+    setMuted(m) {
+      this.muted = m;
+      if (this.windGain && this.ctx) this.windGain.gain.setTargetAtTime(m ? 0 : 0.05, this.ctx.currentTime, 0.1);
+    }
+    updateAmbient(dt, act, insideTent) {
+      if (!this.started || this.muted || !this.ctx) return;
+      const targetWind = insideTent ? (act === 1 ? 0.065 : 0.025) : 0.10;
+      this.windGain.gain.setTargetAtTime(targetWind, this.ctx.currentTime, 0.3);
+      if (insideTent) {
+        this.fireTimer -= dt;
+        if (this.fireTimer <= 0) {
+          this.fireTimer = 0.2 + Math.random() * 0.55;
+          this.playCrackle();
+        }
+      }
+    }
+    playCrackle() {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1200 + Math.random() * 1600, t);
+      osc.frequency.exponentialRampToValueAtTime(180, t + 0.03);
+      g.gain.setValueAtTime(0.015, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(t); osc.stop(t + 0.04);
+    }
+    playSnap() {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime;
+      const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.15, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.025));
+      const src = this.ctx.createBufferSource(); src.buffer = buf;
+      const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1600;
+      const g = this.ctx.createGain(); g.gain.value = 0.6;
+      src.connect(f); f.connect(g); g.connect(this.ctx.destination); src.start(t);
+    }
+    playStrain() {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(110, t); osc.frequency.linearRampToValueAtTime(165, t + 0.09);
+      g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      osc.connect(g); g.connect(this.ctx.destination); osc.start(t); osc.stop(t + 0.13);
+    }
+    playTriumph() {
+      if (!this.ctx || this.muted) return;
+      [261.63, 329.63, 392.00, 523.25, 659.25].forEach((freq, idx) => {
+        const t = this.ctx.currentTime + idx * 0.11;
+        const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.11, t + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+        osc.connect(g); g.connect(this.ctx.destination); osc.start(t); osc.stop(t + 1.85);
+      });
+    }
+  }
+  const sound = new SoundEngine();
+
+  // =========================================================================
+  // 3. WebGL2 初始化與預配置數學矩陣（Render Loop 零記憶體配置）
+  // =========================================================================
+  const canvas = document.getElementById('glcanvas');
+  const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
+  if (!gl) { document.getElementById('webgl-error').style.display = 'flex'; return; }
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault(); document.getElementById('webgl-error').style.display = 'flex';
+  });
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const matProj = new Float32Array(16), matView = new Float32Array(16), matVP = new Float32Array(16);
+  const matModel = new Float32Array(16), matCharRoot = new Float32Array(16), matCharHead = new Float32Array(16), matCharPart = new Float32Array(16), matArm = new Float32Array(16);
+  const invProj = new Float32Array(16), invViewRot = new Float32Array(16), invVP = new Float32Array(16);
+
+  function setPerspective(out, fovy, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovy / 2);
+    out.fill(0);
+    out[0] = f / aspect; out[5] = f;
+    out[10] = (far + near) / (near - far); out[11] = -1;
+    out[14] = (2 * far * near) / (near - far);
+  }
+  function setView(out, px, py, pz, yaw, pitch) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const rx = cy, ry = 0, rz = -sy;
+    const ux = sy * sp, uy = cp, uz = cy * sp;
+    const fx = sy * cp, fy = -sp, fz = cy * cp;
+    out[0] = rx; out[4] = ry; out[8] = rz;  out[12] = -(rx*px + ry*py + rz*pz);
+    out[1] = ux; out[5] = uy; out[9] = uz;  out[13] = -(ux*px + uy*py + uz*pz);
+    out[2] = fx; out[6] = fy; out[10] = fz; out[14] = -(fx*px + fy*py + fz*pz);
+    out[3] = 0;  out[7] = 0;  out[11] = 0;  out[15] = 1;
+  }
+  function mulMat4(out, a, b) {
+    for (let c = 0; c < 4; c++) {
+      const b0 = b[c*4], b1 = b[c*4+1], b2 = b[c*4+2], b3 = b[c*4+3];
+      out[c*4]   = a[0]*b0 + a[4]*b1 + a[8]*b2  + a[12]*b3;
+      out[c*4+1] = a[1]*b0 + a[5]*b1 + a[9]*b2  + a[13]*b3;
+      out[c*4+2] = a[2]*b0 + a[6]*b1 + a[10]*b2 + a[14]*b3;
+      out[c*4+3] = a[3]*b0 + a[7]*b1 + a[11]*b2 + a[15]*b3;
+    }
+  }
+  function setTRS(out, tx, ty, tz, ry, sx, sy, sz) {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    out[0] = c*sx; out[4] = 0;  out[8]  = s*sz; out[12] = tx;
+    out[1] = 0;    out[5] = sy; out[9]  = 0;    out[13] = ty;
+    out[2] = -s*sx;out[6] = 0;  out[10] = c*sz; out[14] = tz;
+    out[3] = 0;    out[7] = 0;  out[11] = 0;    out[15] = 1;
+  }
+  function setEulerTRS(out, tx, ty, tz, rx, ry, rz, sx, sy, sz) {
+    const cx = Math.cos(rx), sxr = Math.sin(rx), cy = Math.cos(ry), syr = Math.sin(ry), cz = Math.cos(rz), szr = Math.sin(rz);
+    const r00 = cy*cz + syr*sxr*szr, r01 = -cy*szr + syr*sxr*cz, r02 = syr*cx;
+    const r10 = cx*szr,              r11 = cx*cz,                r12 = -sxr;
+    const r20 = -syr*cz + cy*sxr*szr,r21 = syr*szr + cy*sxr*cz,  r22 = cy*cx;
+    out[0] = r00*sx; out[4] = r01*sy; out[8]  = r02*sz; out[12] = tx;
+    out[1] = r10*sx; out[5] = r11*sy; out[9]  = r12*sz; out[13] = ty;
+    out[2] = r20*sx; out[6] = r21*sy; out[10] = r22*sz; out[14] = tz;
+    out[3] = 0;      out[7] = 0;      out[11] = 0;      out[15] = 1;
+  }
+
+  // =========================================================================
+  // 4. Shaders
+  // =========================================================================
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src); gl.compileShader(sh);
+    return sh;
+  }
+  function createProgram(vsSrc, fsSrc) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(p);
+    return p;
+  }
+
+  const mainVS = `#version 300 es
+  layout(location=0) in vec3 aPos;
+  layout(location=1) in vec3 aNorm;
+  layout(location=2) in vec2 aUV;
+  uniform mat4 uVP;
+  uniform mat4 uModel;
+  out vec3 vWorldPos;
+  out vec3 vNormal;
+  out vec2 vUV;
+  void main() {
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vWorldPos = wp.xyz;
+    vNormal = normalize(mat3(uModel) * aNorm);
+    vUV = aUV;
+    gl_Position = uVP * wp;
+  }`;
+
+  const mainFS = `#version 300 es
+  precision highp float;
+  in vec3 vWorldPos;
+  in vec3 vNormal;
+  in vec2 vUV;
+  uniform vec3 uCamPos;
+  uniform vec3 uBaseColor;
+  uniform int uMatType; // 0:草原 1:帆布 2:原木 3:地毯 4:石鐵 5:絲綢 6:發光體 7:金屬 8:毛皮 9:接觸暗影 10:渦紋皮袋 11:滾邊毛絨棉被
+  uniform float uTime;
+  uniform float uFireIntensity;
+  uniform float uGoldBurst;
+  uniform vec3 uLampPositions[2]; // 帳外兩處油燈
+  out vec4 fragColor;
+
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  vec3 aces(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+  }
+
+  void main() {
+    if (uMatType == 9) {
+      float d = length(vUV - 0.5);
+      float alpha = smoothstep(0.5, 0.08, d) * uBaseColor.r;
+      if (alpha < 0.01) discard;
+      fragColor = vec4(0.02, 0.015, 0.01, alpha);
+      return;
+    }
+
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(uCamPos - vWorldPos);
+    vec3 albedo = uBaseColor;
+    float rough = 0.75;
+
+    if (uMatType == 0) {
+      float n1 = noise(vWorldPos.xz * 1.4), n2 = noise(vWorldPos.xz * 7.5);
+      albedo *= mix(0.72, 1.18, n1 * 0.6 + n2 * 0.4); rough = 0.92;
+    } else if (uMatType == 1) {
+      float weave = sin(vWorldPos.x * 38.0) * sin(vWorldPos.z * 38.0) * 0.04;
+      albedo *= (0.88 + weave + noise(vWorldPos.xy * 3.0 + vWorldPos.zy * 3.0) * 0.14); rough = 0.85;
+    } else if (uMatType == 2) {
+      albedo *= (0.9 + sin(vWorldPos.y * 14.0 + noise(vWorldPos.xz * 6.0) * 5.0) * 0.12); rough = 0.7;
+    } else if (uMatType == 3) {
+      vec2 p = vWorldPos.xz * 1.8;
+      float d = abs(fract(p.x) - 0.5) + abs(fract(p.y) - 0.5);
+      albedo = mix(albedo, vec3(0.85, 0.65, 0.25), (step(0.36, d) - step(0.45, d)) * 0.75); rough = 0.88;
+    } else if (uMatType == 4) {
+      albedo *= (0.78 + noise(vWorldPos.xz * 8.0 + vWorldPos.y * 8.0) * 0.35); rough = 0.42;
+    } else if (uMatType == 5) {
+      albedo *= (0.94 + sin(vWorldPos.y * 28.0) * 0.03 + noise(vWorldPos.xy * 12.0) * 0.08); rough = 0.62;
+    } else if (uMatType == 7) {
+      albedo *= (0.95 + noise(vWorldPos.xy * 15.0) * 0.1); rough = 0.18;
+    } else if (uMatType == 8) {
+      albedo *= (0.84 + noise(vWorldPos.xz * 22.0 + vWorldPos.y * 22.0) * 0.26); rough = 0.93;
+    } else if (uMatType == 10) {
+      // 課本 P.104 朱紅皮箭袋＋袋口淺紅渦紋裝飾帶
+      float leather = noise(vWorldPos.xy * 18.0 + vWorldPos.zy * 18.0) * 0.12;
+      albedo *= (0.92 + leather);
+      if (vUV.y > 0.72 && vUV.y < 0.90) {
+        float swirl = sin(vUV.x * 37.699 + sin(vUV.y * 35.0) * 2.2);
+        albedo = mix(albedo, vec3(0.95, 0.68, 0.56), smoothstep(0.25, 0.75, swirl) * 0.85);
+      }
+      rough = 0.58;
+    } else if (uMatType == 11) {
+      // 課本 P.104 米駝色厚毛絨棉被：醒目淺米白反折被領＋細緻絨毛＋下緣金黃滾邊
+      float plush = noise(vWorldPos.xz * 24.0) * 0.12 + sin(vUV.x * 31.415) * 0.03;
+      albedo *= (0.95 + plush);
+      if (vUV.y < 0.22) {
+        // 靠近國王胸口處清楚可見的淺米白反折被領
+        albedo = mix(vec3(0.95, 0.90, 0.80), albedo, smoothstep(0.17, 0.23, vUV.y));
+      } else if (vUV.x < 0.07 || vUV.x > 0.93 || vUV.y > 0.91) {
+        // 下垂被幅邊緣的金黃內裡滾邊
+        albedo = vec3(0.90, 0.70, 0.22) * (0.94 + plush * 0.5);
+      }
+      rough = 0.88;
+    } else if (uMatType == 6) {
+      fragColor = vec4(aces(albedo * (2.2 + sin(uTime * 3.5) * 0.35)), 1.0);
+      return;
+    }
+
+    float insideMask = (1.0 - smoothstep(6.2, 7.2, abs(vWorldPos.x))) * (1.0 - smoothstep(6.2, 7.2, abs(vWorldPos.z)));
+    vec3 moonDir = normalize(vec3(-0.4, 0.75, 0.5));
+    float moonDiff = max(dot(N, moonDir), 0.0);
+    vec3 moonColor = vec3(0.34, 0.48, 0.78) * (1.0 - insideMask * 0.82);
+    vec3 ambient = mix(vec3(0.12, 0.16, 0.25), vec3(0.18, 0.12, 0.09), insideMask);
+    vec3 color = albedo * (ambient + moonColor * moonDiff * 0.95);
+
+    float breath = 1.0 + sin(uTime * 1.6) * 0.06 + sin(uTime * 3.1) * 0.03;
+    vec3 firePos = vec3(0.0, 0.82, -0.6);
+    vec3 Lf = firePos - vWorldPos;
+    float df = length(Lf);
+    vec3 fireDir = Lf / max(df, 0.001);
+    float attF = 1.0 / (1.0 + 0.055 * df * df);
+    float diffF = max(dot(N, fireDir), 0.0);
+    float specF = pow(max(dot(N, normalize(fireDir + V)), 0.0), mix(32.0, 8.0, rough)) * (1.0 - rough) * 0.45;
+    vec3 fireCol = vec3(1.0, 0.52, 0.18) * uFireIntensity * breath * (1.0 + uGoldBurst * 0.8);
+    color += (albedo * diffF + specF) * fireCol * attF * (0.25 + 0.85 * insideMask);
+
+    vec3 bedFirePos = vec3(0.0, 0.7, -4.4);
+    vec3 Lb = bedFirePos - vWorldPos;
+    float db = length(Lb);
+    color += albedo * max(dot(N, Lb / max(db, 0.001)), 0.0) * vec3(1.0, 0.58, 0.22) * uFireIntensity * breath * (1.0 / (1.0 + 0.12 * db * db)) * 0.95;
+
+    for (int i = 0; i < 2; i++) {
+      vec3 Ll = uLampPositions[i] - vWorldPos;
+      float dl = length(Ll);
+      if (dl < 7.5) {
+        color += albedo * max(dot(N, Ll / max(dl, 0.001)), 0.0) * vec3(1.0, 0.68, 0.30) * (1.0 / (1.0 + 0.4 * dl * dl)) * 1.25;
+      }
+    }
+
+    if (uGoldBurst > 0.01) {
+      vec3 Lg = vec3(0.0, 2.2, -5.2) - vWorldPos;
+      float dg = length(Lg);
+      color += albedo * vec3(1.0, 0.82, 0.35) * uGoldBurst * (1.0 / (1.0 + 0.04 * dg * dg)) * 1.6;
+    }
+
+    float fog = smoothstep(22.0, 58.0, length(uCamPos - vWorldPos));
+    color = mix(color, vec3(0.04, 0.06, 0.11), fog);
+    fragColor = vec4(aces(color), 1.0);
+  }`;
+
+  const skyVS = `#version 300 es
+  layout(location=0) in vec2 aPos;
+  out vec2 vNDC;
+  void main() { vNDC = aPos; gl_Position = vec4(aPos, 0.999, 1.0); }`;
+
+  const skyFS = `#version 300 es
+  precision highp float;
+  in vec2 vNDC;
+  uniform mat4 uInvVP;
+  uniform float uTime;
+  uniform float uMeteorIntensity;
+  out vec4 fragColor;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  void main() {
+    vec4 wp = uInvVP * vec4(vNDC, 1.0, 1.0);
+    vec3 dir = normalize(wp.xyz / wp.w);
+    float h = max(dir.y, 0.0);
+    vec3 sky = mix(vec3(0.04, 0.07, 0.14), vec3(0.015, 0.025, 0.06), pow(h, 0.65));
+    float milky = exp(-pow((dir.x * 0.7 - dir.z * 0.5 - 0.15) * 3.2, 2.0)) * smoothstep(0.05, 0.5, dir.y);
+    sky += vec3(0.07, 0.10, 0.19) * milky;
+    vec2 suv = vec2(atan(dir.z, dir.x) * 42.0, dir.y * 85.0);
+    float rnd = hash(floor(suv));
+    if (rnd > 0.965 && dir.y > 0.02) {
+      float twinkle = 0.65 + 0.35 * sin(uTime * 2.5 + rnd * 60.0);
+      sky += vec3(0.85, 0.92, 1.0) * smoothstep(0.28, 0.02, length(fract(suv) - 0.5)) * twinkle;
+    }
+    vec3 moonDir = normalize(vec3(-0.4, 0.42, 0.8));
+    float md = dot(dir, moonDir);
+    sky += vec3(0.88, 0.94, 1.0) * smoothstep(0.9982, 0.9991, md) * 1.4 + vec3(0.32, 0.48, 0.78) * (pow(max(md, 0.0), 32.0) * 0.38 + pow(max(md, 0.0), 6.0) * 0.08);
+    if (uMeteorIntensity > 0.01 && dir.y > 0.08) {
+      for (int i = 0; i < 6; i++) {
+        float fi = float(i), t = fract(uTime * (0.45 + fi * 0.07) + fi * 0.23);
+        vec2 p = vec2(dir.x, dir.y) - vec2(-0.8 + t * 1.8 + fi * 0.15, 0.75 - t * 0.7);
+        sky += vec3(1.0, 0.88, 0.55) * exp(-abs(p.y + p.x * 0.45) * 140.0) * smoothstep(0.25, 0.0, length(p)) * uMeteorIntensity * 2.2;
+      }
+    }
+    fragColor = vec4(sky, 1.0);
+  }`;
+
+  const partVS = `#version 300 es
+  layout(location=0) in vec3 aPos;
+  layout(location=1) in vec4 aCol;
+  layout(location=2) in float aSize;
+  uniform mat4 uVP;
+  out vec4 vCol;
+  void main() { vCol = aCol; gl_Position = uVP * vec4(aPos, 1.0); gl_PointSize = aSize / max(gl_Position.w, 0.5); }`;
+
+  const partFS = `#version 300 es
+  precision highp float;
+  in vec4 vCol;
+  out vec4 fragColor;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    if (d > 0.5) discard;
+    fragColor = vec4(vCol.rgb, smoothstep(0.5, 0.05, d) * vCol.a);
+  }`;
+
+  const mainProg = createProgram(mainVS, mainFS);
+  const skyProg = createProgram(skyVS, skyFS);
+  const partProg = createProgram(partVS, partFS);
+
+  // =========================================================================
+  // 5. 幾何體與雙層粒子初始化
+  // =========================================================================
+  function createMesh(verts, norms, uvs, indices) {
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    const nbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norms), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+    const tbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uvs), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 0, 0);
+    const ibo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return { vao, count: indices.length };
+  }
+  function makeBox() {
+    const p = [-0.5,-0.5,0.5,0.5,-0.5,0.5,0.5,0.5,0.5,-0.5,0.5,0.5, 0.5,-0.5,-0.5,-0.5,-0.5,-0.5,-0.5,0.5,-0.5,0.5,0.5,-0.5, -0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,-0.5,-0.5,0.5,-0.5, -0.5,-0.5,-0.5,0.5,-0.5,-0.5,0.5,-0.5,0.5,-0.5,-0.5,0.5, 0.5,-0.5,0.5,0.5,-0.5,-0.5,0.5,0.5,-0.5,0.5,0.5,0.5, -0.5,-0.5,-0.5,-0.5,-0.5,0.5,-0.5,0.5,0.5,-0.5,0.5,-0.5];
+    const n = [0,0,1,0,0,1,0,0,1,0,0,1, 0,0,-1,0,0,-1,0,0,-1,0,0,-1, 0,1,0,0,1,0,0,1,0,0,1,0, 0,-1,0,0,-1,0,0,-1,0,0,-1,0, 1,0,0,1,0,0,1,0,0,1,0,0, -1,0,0,-1,0,0,-1,0,0,-1,0,0];
+    const uv = [], idx = [];
+    for (let i = 0; i < 6; i++) { uv.push(0,0,1,0,1,1,0,1); const k = i*4; idx.push(k,k+1,k+2,k,k+2,k+3); }
+    return createMesh(p, n, uv, idx);
+  }
+  function makeCylinder(seg = 14) {
+    const p = [], n = [], uv = [], idx = [];
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      p.push(c*0.5, -0.5, s*0.5, c*0.5, 0.5, s*0.5); n.push(c, 0, s, c, 0, s); uv.push(i/seg, 0, i/seg, 1);
+    }
+    for (let i = 0; i < seg; i++) { const k = i*2; idx.push(k, k+2, k+1, k+1, k+2, k+3); }
+    return createMesh(p, n, uv, idx);
+  }
+  function makeSphere(stacks = 10, slices = 14) {
+    const p = [], n = [], uv = [], idx = [];
+    for (let i = 0; i <= stacks; i++) {
+      const phi = (i / stacks) * Math.PI;
+      for (let j = 0; j <= slices; j++) {
+        const theta = (j / slices) * Math.PI * 2;
+        const x = Math.sin(phi)*Math.cos(theta), y = Math.cos(phi), z = Math.sin(phi)*Math.sin(theta);
+        p.push(x*0.5, y*0.5, z*0.5); n.push(x, y, z); uv.push(j/slices, i/stacks);
+      }
+    }
+    for (let i = 0; i < stacks; i++) for (let j = 0; j < slices; j++) {
+      const a = i*(slices+1)+j, b = a+slices+1; idx.push(a, b, a+1, b, b+1, a+1);
+    }
+    return createMesh(p, n, uv, idx);
+  }
+  const boxMesh = makeBox(), cylMesh = makeCylinder(14), sphMesh = makeSphere(10, 14);
+
+  // Lathe 迴轉體幾何生成器（用於鑄鐵火盆、青瓷藥碗、長筒箭袋、高足油燈盞、金屬矛頭）
+  function makeLathe(profile, seg = 20) {
+    const p = [], n = [], uv = [], idx = [];
+    const rows = profile.length;
+    for (let i = 0; i < rows; i++) {
+      const r = profile[i][0], y = profile[i][1];
+      const prev = profile[Math.max(0, i - 1)], next = profile[Math.min(rows - 1, i + 1)];
+      let dr = next[0] - prev[0], dy = next[1] - prev[1];
+      const len = Math.hypot(dr, dy) || 1;
+      const nr = dy / len, ny = -dr / len;
+      const v = i / (rows - 1);
+      for (let j = 0; j <= seg; j++) {
+        const u = j / seg, a = u * Math.PI * 2;
+        const c = Math.cos(a), s = Math.sin(a);
+        p.push(r * c, y, r * s);
+        n.push(nr * c, ny, nr * s);
+        uv.push(u, v);
+      }
+    }
+    for (let i = 0; i < rows - 1; i++) {
+      for (let j = 0; j < seg; j++) {
+        const a = i * (seg + 1) + j, b = a + seg + 1;
+        idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+    return createMesh(p, n, uv, idx);
+  }
+
+  // Loft / 參數化曲面生成器（自動有限差分計算平滑法線，用於垂墜摺紋棉被、蓬鬆軟靠墊、束繩門簾）
+  function makeParamSurface(cols, rows, evalFn) {
+    const p = [], n = [], uv = [], idx = [];
+    const eps = 0.005;
+    for (let j = 0; j <= rows; j++) {
+      const v = j / rows;
+      for (let i = 0; i <= cols; i++) {
+        const u = i / cols;
+        const pt = evalFn(u, v);
+        const pu = evalFn(Math.min(1, u + eps), v), mu = evalFn(Math.max(0, u - eps), v);
+        const pv = evalFn(u, Math.min(1, v + eps)), mv = evalFn(u, Math.max(0, v - eps));
+        const dux = pu[0] - mu[0], duy = pu[1] - mu[1], duz = pu[2] - mu[2];
+        const dvx = pv[0] - mv[0], dvy = pv[1] - mv[1], dvz = pv[2] - mv[2];
+        // N = normalize(dv x du)
+        let nx = dvy * duz - dvz * duy;
+        let ny = dvz * dux - dvx * duz;
+        let nz = dvx * duy - dvy * dux;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        p.push(pt[0], pt[1], pt[2]);
+        n.push(nx / nl, ny / nl, nz / nl);
+        uv.push(u, v);
+      }
+    }
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const a = j * (cols + 1) + i, b = a + cols + 1;
+        idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    return createMesh(p, n, uv, idx);
+  }
+
+  // 1. 課本 P.104 國王垂墜摺紋厚毛絨棉被（Loft 曲面：飽滿蓬鬆隆起＋縱向摺紋＋反折被領＋兩側自然下垂被幅）
+  const quiltMesh = makeParamSurface(30, 22, (u, v) => {
+    const s = (u - 0.5) * 2.0; // -1..1
+    const absS = Math.abs(s);
+    const sideDrop = Math.pow(Math.max(0, (absS - 0.62) / 0.38), 1.85) * 0.42;
+    const bodyArch = Math.cos(Math.min(1, absS * 0.86) * Math.PI * 0.5) * (0.31 - 0.07 * v);
+    const pleat = Math.cos(s * Math.PI * 5.0) * 0.020 * (1.0 - absS * 0.5) * Math.sin(v * Math.PI * 0.92 + 0.12);
+    const collar = v < 0.22 ? Math.sin((v / 0.22) * Math.PI) * 0.042 * (1.0 - sideDrop * 1.5) : 0.0;
+    const footDrop = v > 0.88 ? Math.pow((v - 0.88) / 0.12, 1.6) * 0.14 : 0.0;
+    const x = s * 1.09 * (1.0 - Math.max(0, absS - 0.82) * 0.12);
+    const y = 0.58 + bodyArch - sideDrop + pleat + collar - footDrop;
+    const z = -5.56 + v * 1.12;
+    return [x, y, z];
+  });
+
+  // 2. 蓬鬆灰白毛皮弧面大靠墊（四角圓潤微凹抱枕曲面，淘汰壓扁圓球）
+  const pillowMesh = makeParamSurface(20, 16, (u, v) => {
+    const su = (u - 0.5) * 2.0, sv = (v - 0.5) * 2.0;
+    const edgeFade = Math.cos(su * Math.PI * 0.48) * Math.cos(sv * Math.PI * 0.48);
+    // 中央因國王倚靠微凹，兩側蓬鬆飽滿
+    const indent = Math.exp(-su * su * 3.5 - sv * sv * 2.5) * 0.08;
+    const tuft = Math.cos(su * Math.PI * 3.0) * 0.012 * edgeFade;
+    const x = su * 0.78;
+    const y = sv * 0.36;
+    const z = edgeFade * 0.22 - indent + tuft;
+    return [x, y, z];
+  });
+
+  // 3. 大軍帳正門雙側金繩束起立體垂褶門簾（上寬連門楣、中段收束於門柱、下擺微散垂褶）
+  function makeDrapedCurtain(side) {
+    return makeParamSurface(16, 18, (u, v) => {
+      // v=0 頂部 (y=4.35)，v=0.62 金繩束口處 (y=1.72)，v=1.0 下擺 (y=0.12)
+      const y = 4.35 - v * 4.23;
+      const gather = Math.exp(-Math.pow((v - 0.62) / 0.24, 2.0));
+      const innerEdge = side * (0.15 + gather * 1.68 + Math.max(0, v - 0.62) * 0.85);
+      const outerEdge = side * 2.32;
+      const x = outerEdge + (innerEdge - outerEdge) * u;
+      // 立體布料垂褶波浪
+      const foldAmp = (0.055 + 0.045 * (1.0 - gather * 0.5)) * Math.sin(u * Math.PI);
+      const z = Math.sin(u * Math.PI * 5.5) * foldAmp + Math.sin(v * Math.PI) * 0.06;
+      return [x, y, z];
+    });
+  }
+  const curtainLeftMesh = makeDrapedCurtain(-1);
+  const curtainRightMesh = makeDrapedCurtain(1);
+
+  // 4. 外翻寬沿雙耳三足鑄鐵大火盆盆身
+  const brazierBowlMesh = makeLathe([
+    [0.00, 0.00], [0.42, 0.00], [0.58, 0.08], [0.70, 0.24],
+    [0.74, 0.36], [0.86, 0.42], [0.88, 0.46], [0.72, 0.46],
+    [0.66, 0.34], [0.52, 0.14], [0.00, 0.12]
+  ], 24);
+
+  // 5. 案几上的溫潤外撇口青瓷藥碗
+  const porcelainBowlMesh = makeLathe([
+    [0.00, 0.00], [0.065, 0.00], [0.062, 0.025], [0.11, 0.055],
+    [0.145, 0.11], [0.16, 0.145], [0.145, 0.145], [0.10, 0.07], [0.00, 0.045]
+  ], 18);
+
+  // 6. 課本 P.104 長筒束口皮箭袋袋身
+  const quiverBagMesh = makeLathe([
+    [0.00, -0.45], [0.11, -0.44], [0.135, -0.32], [0.145, 0.05],
+    [0.128, 0.28], [0.152, 0.42], [0.160, 0.46], [0.135, 0.46], [0.115, 0.25], [0.00, 0.20]
+  ], 18);
+
+  // 7. 青銅高足燈盞寫實油燈座
+  const oilLampSaucerMesh = makeLathe([
+    [0.00, 0.00], [0.14, 0.00], [0.13, 0.035], [0.055, 0.06],
+    [0.042, 0.22], [0.065, 0.34], [0.16, 0.39], [0.175, 0.43],
+    [0.145, 0.43], [0.08, 0.38], [0.00, 0.37]
+  ], 18);
+
+  // 8. 旗桿與長矛流線金屬矛頭
+  const spearTipMesh = makeLathe([
+    [0.00, 0.00], [0.055, 0.02], [0.045, 0.10], [0.095, 0.18],
+    [0.065, 0.34], [0.025, 0.48], [0.00, 0.58]
+  ], 8);
+
+  // 9. 落地柔和接觸暗影平面（Contact Shadow Quad）
+  const shadowQuadMesh = createMesh(
+    [-0.5, 0, -0.5,  0.5, 0, -0.5,  0.5, 0, 0.5, -0.5, 0, 0.5],
+    [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
+    [0, 0, 1, 0, 1, 1, 0, 1],
+    [0, 2, 1, 0, 3, 2]
+  );
+
+  const skyVAO = gl.createVertexArray(); gl.bindVertexArray(skyVAO);
+  const skyVBO = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyVBO);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+
+  const MAX_PARTICLES = 180;
+  const pPos = new Float32Array(MAX_PARTICLES * 3), pVel = new Float32Array(MAX_PARTICLES * 3);
+  const pCol = new Float32Array(MAX_PARTICLES * 4), pSize = new Float32Array(MAX_PARTICLES), pLife = new Float32Array(MAX_PARTICLES);
+  function resetParticle(i, init) {
+    if (i < 90) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 0.58;
+      pPos[i*3] = Math.cos(a)*r; pPos[i*3+1] = 0.72 + (init ? Math.random()*3.2 : 0); pPos[i*3+2] = -0.6 + Math.sin(a)*r;
+      pVel[i*3] = (Math.random()-0.5)*0.25; pVel[i*3+1] = 0.55 + Math.random()*0.65; pVel[i*3+2] = (Math.random()-0.5)*0.25;
+      pCol[i*4] = 1.0; pCol[i*4+1] = 0.55 + Math.random()*0.3; pCol[i*4+2] = 0.15; pCol[i*4+3] = 0.85;
+      pSize[i] = 16 + Math.random()*14; pLife[i] = 1.5 + Math.random()*2.0;
+    } else {
+      pPos[i*3] = (Math.random()-0.5)*42; pPos[i*3+1] = 0.4 + Math.random()*4.5; pPos[i*3+2] = (Math.random()-0.5)*42;
+      pVel[i*3] = 0.3 + Math.random()*0.4; pVel[i*3+1] = (Math.random()-0.5)*0.12; pVel[i*3+2] = (Math.random()-0.5)*0.2;
+      pCol[i*4] = 0.72; pCol[i*4+1] = 0.84; pCol[i*4+2] = 1.0; pCol[i*4+3] = 0.45;
+      pSize[i] = 12 + Math.random()*10; pLife[i] = 4.0 + Math.random()*4.0;
+    }
+  }
+  for (let i = 0; i < MAX_PARTICLES; i++) resetParticle(i, true);
+
+  const partVAO = gl.createVertexArray(); gl.bindVertexArray(partVAO);
+  const partPosBO = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, partPosBO);
+  gl.bufferData(gl.ARRAY_BUFFER, pPos.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  const partColBO = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, partColBO);
+  gl.bufferData(gl.ARRAY_BUFFER, pCol.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+  const partSizeBO = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, partSizeBO);
+  gl.bufferData(gl.ARRAY_BUFFER, pSize.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  // =========================================================================
+  // 6. 繪製工具與高精細課本對齊角色系統
+  // =========================================================================
+  const uVP = gl.getUniformLocation(mainProg, 'uVP'), uModel = gl.getUniformLocation(mainProg, 'uModel');
+  const uCamPos = gl.getUniformLocation(mainProg, 'uCamPos'), uBaseColor = gl.getUniformLocation(mainProg, 'uBaseColor');
+  const uMatType = gl.getUniformLocation(mainProg, 'uMatType'), uTime = gl.getUniformLocation(mainProg, 'uTime');
+  const uFireInt = gl.getUniformLocation(mainProg, 'uFireIntensity'), uGoldBurst = gl.getUniformLocation(mainProg, 'uGoldBurst');
+  const uLampLoc = gl.getUniformLocation(mainProg, 'uLampPositions');
+  const lampFlat = new Float32Array([-3.2, 0.45, 9.8,  3.2, 0.45, 9.8]);
+
+  function drawObj(mesh, tx, ty, tz, ry, sx, sy, sz, r, g, b, matType) {
+    setTRS(matModel, tx, ty, tz, ry, sx, sy, sz);
+    gl.uniformMatrix4fv(uModel, false, matModel);
+    gl.uniform3f(uBaseColor, r, g, b);
+    gl.uniform1i(uMatType, matType);
+    gl.bindVertexArray(mesh.vao);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+  function drawPart(parentMat, mesh, tx, ty, tz, rx, ry, rz, sx, sy, sz, r, g, b, matType) {
+    setEulerTRS(matCharPart, tx, ty, tz, rx, ry, rz, sx, sy, sz);
+    mulMat4(matModel, parentMat, matCharPart);
+    gl.uniformMatrix4fv(uModel, false, matModel);
+    gl.uniform3f(uBaseColor, r, g, b);
+    gl.uniform1i(uMatType, matType);
+    gl.bindVertexArray(mesh.vao);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  function drawDetailedCharacter(role, basePx, basePy, basePz, baseYaw, time, act, playerX, playerZ, ritualDone, healed, activeCue, cueElapsed, isTalking) {
+    let px = basePx, py = basePy, pz = basePz, yaw = baseYaw;
+    let walkSwing = 0;
+
+    // 依括號動作提示調整角色走位與朝向
+    if (role === 'queen' && activeCue === 'whisper_nod_leave') {
+      if (cueElapsed < 1.6) {
+        const k = Math.min(1, cueElapsed / 0.8);
+        px = basePx + (-1.08 - basePx) * k;
+        pz = basePz + (-5.48 - basePz) * k;
+        yaw = 1.35; // 面向病榻國王俯身側耳
+      } else if (cueElapsed < 3.0) {
+        px = -1.08; pz = -5.48; yaw = 1.25; // 點點頭
+      } else {
+        const walkT = Math.min(5.2, (cueElapsed - 3.0) * 2.0);
+        px = -1.08 + Math.min(0.6, walkT * 0.15);
+        pz = -5.48 + walkT;
+        yaw = 0.0; // 轉身離開走向門口
+        if (walkT < 5.1) walkSwing = Math.sin(time * 9.5) * 0.48;
+      }
+    } else if (role === 'queen' && activeCue === 'queen_peek_listen') {
+      px = -2.02; pz = 6.35; yaw = 0.35; // 在門簾後探頭偷聽
+    } else if (role === 'queen' && activeCue === 'queen_walk_out') {
+      const k = Math.min(1, cueElapsed / 1.7);
+      px = -2.02 + (0.0 - (-2.02)) * k;
+      pz = 6.35 + (8.55 - 6.35) * k;
+      yaw = 0.0; // 從門後走出來面對王子們
+      if (k < 0.99) walkSwing = Math.sin(time * 9.5) * 0.48;
+    } else if (role === 'p4' && activeCue === 'p4_point_each') {
+      // （說到誰就把手指向誰）依序轉身面向大哥 p1 -> 二哥 p2 -> 三哥 p3
+      const phase = Math.floor((cueElapsed % 4.8) / 1.6);
+      const targetRole = phase === 0 ? 'p1' : (phase === 1 ? 'p2' : 'p3');
+      const tp = CHAR_POS[targetRole];
+      yaw = Math.atan2(tp[0] - px, tp[2] - pz);
+    } else if (act === 3 && (
+      (role === 'p1' && (activeCue === 'p1_snap_arrow' || activeCue === 'p1_sweat_ten')) ||
+      (role === 'p2' && (activeCue === 'p2_eager_grab' || activeCue === 'p2_strain_ten')) ||
+      (role === 'p3' && activeCue === 'p3_shake_ten') ||
+      (role === 'p4' && (activeCue === 'p4_slap_head' || activeCue === 'p4_ready_idea')) ||
+      (activeCue === 'sing_together' && role !== 'king')
+    )) {
+      // 第三幕劇場開放式站位：演出特寫動作或合唱時，微轉身面向觀眾鏡頭展示正面表情與折箭動作
+      yaw = Math.atan2(playerX - px, playerZ - pz) * 0.82;
+    } else {
+      const nearPlayer = Math.hypot(playerX - px, playerZ - pz) < 4.5;
+      if (nearPlayer && role !== 'king' && !activeCue) {
+        const targetYaw = Math.atan2(playerX - px, playerZ - pz);
+        yaw = baseYaw + Math.sin(targetYaw - baseYaw) * 0.55;
+      }
+    }
+
+    // （可仁用力到全身發抖）／（生氣大喊跳動）／（同聲高唱律動）
+    if (role === 'p3' && activeCue === 'p3_shake_ten') {
+      px += Math.sin(time * 52.0) * 0.036;
+      pz += Math.cos(time * 47.0) * 0.022;
+    }
+    let jumpOffset = 0;
+    if (activeCue === 'three_angry_shout' && (role === 'p1' || role === 'p2' || role === 'p3')) {
+      jumpOffset = Math.abs(Math.sin(time * 10.5 + basePx)) * 0.11;
+    } else if (activeCue === 'sing_together' && role !== 'king') {
+      jumpOffset = Math.abs(Math.sin(time * 5.2)) * 0.045;
+    }
+
+    const breath = Math.sin(time * 2.2 + basePx) * 0.018;
+    const standUp = (activeCue === 'sing_together' || ritualDone);
+    const isKneeling = (act === 3 && role !== 'king' && role !== 'queen' && !standUp);
+    const isSitting = (role === 'queen' && act !== 2 && activeCue !== 'whisper_nod_leave' && activeCue !== 'queen_give_ten' && !standUp);
+
+    let bodyTiltX = role === 'king' ? -0.46 + Math.sin(time * 2.6) * 0.02 : (isKneeling ? 0.14 : (isSitting ? 0.10 + Math.sin(time * 1.8) * 0.02 : 0));
+    let bodyTiltZ = 0;
+    if (role === 'queen' && activeCue === 'whisper_nod_leave' && cueElapsed < 1.6) bodyTiltX = 0.36; // 俯身湊向國王耳邊
+    if (role === 'queen' && activeCue === 'queen_peek_listen') bodyTiltZ = -0.18; // 門後探頭側傾
+    if (role === 'queen' && activeCue === 'queen_give_ten') { yaw = 0.55; bodyTiltX = 0.22; }
+    if (activeCue === 'princes_kneel_salute' && isKneeling) bodyTiltX = 0.42; // 跪地俯拜參見
+    if (activeCue === 'princes_bow_low' && isKneeling) bodyTiltX = 0.38;      // （低下頭，異口同聲）
+    if (role === 'p2' && activeCue === 'p2_eager_grab') bodyTiltX = 0.30;     // （搶著說）前傾
+    if ((role === 'p2' && activeCue === 'p2_strain_ten') || (role === 'p1' && activeCue === 'p1_sweat_ten') || (role === 'p3' && activeCue === 'p3_shake_ten')) {
+      bodyTiltX = 0.28 + Math.sin(time * 16.0) * 0.05; // 使盡全力彎腰折十枝箭
+    }
+    if (activeCue === 'sing_together') bodyTiltZ = Math.sin(time * 4.5) * 0.09;
+
+    const rootY = role === 'king' ? py + 0.08 : (isKneeling ? py - 0.28 : (isSitting ? py - 0.14 : py));
+    setEulerTRS(matCharRoot, px, rootY + breath + jumpOffset, pz, bodyTiltX, yaw, bodyTiltZ, 1, 1, 1);
+
+    let robe = [0.18, 0.22, 0.26], trim = [0.92, 0.52, 0.18], belt = [0.85, 0.65, 0.25], pants = [0.15, 0.15, 0.17];
+    const headScale = 0.52;
+    if (role === 'king') { robe = [0.16, 0.16, 0.18]; trim = [0.92, 0.48, 0.14]; belt = [0.88, 0.7, 0.22]; }
+    else if (role === 'queen') { robe = [0.14, 0.15, 0.17]; trim = [0.88, 0.36, 0.14]; belt = [0.86, 0.84, 0.78]; }
+    else if (role === 'p1') { robe = [0.22, 0.35, 0.72]; trim = [0.15, 0.17, 0.22]; belt = [0.55, 0.78, 0.92]; pants = [0.16, 0.17, 0.2]; }
+    else if (role === 'p2') { robe = [0.88, 0.58, 0.16]; trim = [0.82, 0.35, 0.14]; belt = [0.46, 0.30, 0.18]; pants = [0.38, 0.28, 0.22]; }
+    else if (role === 'p3') { robe = [0.68, 0.18, 0.14]; trim = [0.88, 0.76, 0.55]; belt = [0.86, 0.68, 0.24]; pants = [0.22, 0.18, 0.16]; }
+    else if (role === 'p4') { robe = [0.16, 0.52, 0.30]; trim = [0.92, 0.90, 0.85]; belt = [0.14, 0.16, 0.18]; pants = [0.32, 0.34, 0.36]; }
+
+    if (role !== 'king') {
+      const legY = isKneeling ? 0.32 : (isSitting ? 0.28 : 0.22);
+      const baseLegRx = isKneeling ? 1.25 : (isSitting ? -1.25 : 0);
+      const legZ = isSitting ? 0.14 : 0;
+      drawPart(matCharRoot, cylMesh, -0.14, legY, legZ, baseLegRx + walkSwing, 0, 0, 0.16, 0.42, 0.16, pants[0], pants[1], pants[2], 5);
+      drawPart(matCharRoot, cylMesh,  0.14, legY, legZ, baseLegRx - walkSwing, 0, 0, 0.16, 0.42, 0.16, pants[0], pants[1], pants[2], 5);
+      if (!isKneeling && !isSitting) {
+        drawPart(matCharRoot, boxMesh, -0.14, 0.06, 0.04 - walkSwing * 0.15, 0, 0, 0, 0.17, 0.12, 0.25, 0.12, 0.11, 0.12, 4);
+        drawPart(matCharRoot, boxMesh,  0.14, 0.06, 0.04 + walkSwing * 0.15, 0, 0, 0, 0.17, 0.12, 0.25, 0.12, 0.11, 0.12, 4);
+      }
+    }
+
+    const bodyW = role === 'p3' ? 0.64 : (role === 'p1' ? 0.58 : (role === 'queen' ? 0.42 : 0.50));
+    drawPart(matCharRoot, cylMesh, 0, 0.55, 0, 0, 0, 0, bodyW * 1.15, 0.42, 0.44, robe[0], robe[1], robe[2], 5);
+    drawPart(matCharRoot, cylMesh, 0, 0.85, 0, 0, 0, 0, bodyW, 0.46, 0.38, robe[0], robe[1], robe[2], 5);
+    drawPart(matCharRoot, cylMesh, 0, 0.68, 0, 0, 0, 0, bodyW * 1.06, 0.10, 0.41, belt[0], belt[1], belt[2], 5);
+    drawPart(matCharRoot, boxMesh, 0, 0.94, 0.17, 0, 0, 0.42, role === 'queen' ? 0.26 : 0.34, 0.06, 0.06, trim[0], trim[1], trim[2], 5);
+    if (role === 'queen') {
+      drawPart(matCharRoot, boxMesh, 0, 0.50, 0.21, 0, 0, 0, 0.18, 0.46, 0.03, 0.85, 0.84, 0.78, 5);
+      drawPart(matCharRoot, boxMesh, 0, 0.44, 0.22, 0, 0, 0, 0.14, 0.24, 0.03, 0.22, 0.58, 0.35, 5);
+      drawPart(matCharRoot, boxMesh, 0, 0.30, 0.22, 0, 0, 0, 0.18, 0.06, 0.03, 0.88, 0.36, 0.14, 5);
+    }
+
+    drawPart(matCharRoot, cylMesh, 0, 1.12, 0, 0, 0, 0, 0.16, 0.14, 0.16, 0.92, 0.76, 0.64, 5);
+    let headPitch = 0, headYaw = 0;
+    if (role === 'king') {
+      headPitch = 0.42 + Math.sin(time * 2.6) * 0.035;
+      if (activeCue === 'king_sigh' || activeCue === 'king_troubled') headYaw = Math.sin(time * 3.6) * 0.20;
+      else if (activeCue === 'king_look_bow') { headYaw = 0.68; headPitch = 0.15; } // （看著掛在牆上的弓箭）
+      else if (activeCue === 'whisper_nod_leave' && cueElapsed < 1.6) { headYaw = -0.55; headPitch = 0.35; } // 在王后耳邊說話
+      else if (activeCue === 'king_look_p1') { headYaw = -0.46; headPitch = 0.46; } // （看著可強）
+    } else if (role === 'queen') {
+      if (activeCue === 'whisper_nod_leave' && cueElapsed >= 1.6 && cueElapsed < 3.0) {
+        headPitch = Math.sin(cueElapsed * 12.0) * 0.28; // （王后點點頭）
+      } else if (activeCue === 'queen_walk_out') {
+        headPitch = 0.12; headYaw = Math.sin(time * 4.0) * 0.14;
+      }
+    } else {
+      if (role === 'p3' && !activeCue) headPitch = Math.sin(time * 1.6) * 0.08;
+      if (role === 'p4' && !activeCue) headYaw = Math.sin(time * 1.4) * 0.12;
+      if (activeCue === 'queen_peek_listen') headYaw = Math.sin(time * 6.5 + basePx * 2.0) * 0.25; // 王子們吵架互看
+      if (activeCue === 'princes_kneel_salute' || activeCue === 'princes_bow_low') headPitch = 0.48; // （低下頭）
+      if (role === 'p3' && activeCue === 'p3_point_self') headPitch = Math.sin(time * 6.0) * 0.12;
+      if (role === 'p1' && activeCue === 'p1_snap_arrow' && cueElapsed > 0.7) headPitch = -0.18; // 輕鬆折斷得意抬頭
+    }
+    setEulerTRS(matCharHead, 0, 1.38, 0, headPitch, headYaw, 0, 1, 1, 1);
+    mulMat4(matCharHead, matCharRoot, matCharHead);
+
+    const noseSize = role === 'queen' ? 0.055 : 0.09;
+    drawPart(matCharHead, sphMesh, 0, 0, 0, 0, 0, 0, headScale, headScale * 0.96, headScale * 0.94, 0.94, 0.78, 0.66, 5);
+    drawPart(matCharHead, sphMesh, -headScale*0.5, -0.02, 0, 0, 0, 0, 0.09, 0.13, 0.07, 0.92, 0.74, 0.62, 5);
+    drawPart(matCharHead, sphMesh,  headScale*0.5, -0.02, 0, 0, 0, 0, 0.09, 0.13, 0.07, 0.92, 0.74, 0.62, 5);
+    drawPart(matCharHead, sphMesh, 0, -0.03, headScale*0.47, 0, 0, 0, noseSize, noseSize * 0.9, noseSize, 0.90, 0.70, 0.58, 5);
+
+    const eyeY = 0.04, eyeZ = headScale * 0.43;
+    const kingEyesWide = (activeCue === 'king_look_bow' || activeCue === 'king_teach' || activeCue === 'sing_together' || healed);
+    if (role === 'p3' && !ritualDone && activeCue !== 'three_angry_shout' && activeCue !== 'p3_shake_ten') {
+      drawPart(matCharHead, boxMesh, -0.10, eyeY, eyeZ, 0, 0,  0.2, 0.09, 0.022, 0.02, 0.15, 0.12, 0.10, 5);
+      drawPart(matCharHead, boxMesh,  0.10, eyeY, eyeZ, 0, 0, -0.2, 0.09, 0.022, 0.02, 0.15, 0.12, 0.10, 5);
+    } else if (role === 'king' && !kingEyesWide) {
+      drawPart(matCharHead, sphMesh, -0.10, eyeY, eyeZ, 0, 0, 0, 0.09, 0.05, 0.04, 0.98, 0.98, 0.98, 5);
+      drawPart(matCharHead, sphMesh,  0.10, eyeY, eyeZ, 0, 0, 0, 0.09, 0.05, 0.04, 0.98, 0.98, 0.98, 5);
+      drawPart(matCharHead, sphMesh, -0.10, eyeY-0.01, eyeZ+0.015, 0, 0, 0, 0.045, 0.04, 0.04, 0.10, 0.10, 0.12, 5);
+      drawPart(matCharHead, sphMesh,  0.10, eyeY-0.01, eyeZ+0.015, 0, 0, 0, 0.045, 0.04, 0.04, 0.10, 0.10, 0.12, 5);
+      drawPart(matCharHead, boxMesh, -0.10, eyeY+0.02, eyeZ+0.02, 0, 0, 0.12, 0.095, 0.025, 0.02, 0.85, 0.68, 0.56, 5);
+      drawPart(matCharHead, boxMesh,  0.10, eyeY+0.02, eyeZ+0.02, 0, 0, -0.12, 0.095, 0.025, 0.02, 0.85, 0.68, 0.56, 5);
+    } else {
+      drawPart(matCharHead, sphMesh, -0.10, eyeY, eyeZ, 0, 0, 0, 0.09, 0.10, 0.04, 0.98, 0.98, 0.98, 5);
+      drawPart(matCharHead, sphMesh,  0.10, eyeY, eyeZ, 0, 0, 0, 0.09, 0.10, 0.04, 0.98, 0.98, 0.98, 5);
+      drawPart(matCharHead, sphMesh, -0.10, eyeY, eyeZ+0.015, 0, 0, 0, 0.05, 0.06, 0.04, 0.10, 0.10, 0.12, 5);
+      drawPart(matCharHead, sphMesh,  0.10, eyeY, eyeZ+0.015, 0, 0, 0, 0.05, 0.06, 0.04, 0.10, 0.10, 0.12, 5);
+    }
+
+    // 括號情緒粒子特效：（強忍淚水）眼角淚珠 ／ （滿頭大汗）飛濺汗珠 ／ （靈光一閃）金色星芒
+    if (role === 'queen' && (activeCue === 'queen_hold_tears' || activeCue === 'queen_walk_out')) {
+      const tearPulse = 0.85 + Math.sin(time * 6.0) * 0.2;
+      drawPart(matCharHead, sphMesh, -0.13, eyeY - 0.055, eyeZ + 0.02, 0, 0, 0, 0.032 * tearPulse, 0.045 * tearPulse, 0.03, 0.55, 0.85, 1.0, 6);
+      drawPart(matCharHead, sphMesh,  0.13, eyeY - 0.055, eyeZ + 0.02, 0, 0, 0, 0.032 * tearPulse, 0.045 * tearPulse, 0.03, 0.55, 0.85, 1.0, 6);
+    }
+    if (role === 'p1' && activeCue === 'p1_sweat_ten') {
+      const drop1 = (time * 2.4) % 1.0, drop2 = (time * 2.4 + 0.5) % 1.0;
+      drawPart(matCharHead, sphMesh, -0.22, 0.12 - drop1 * 0.28, eyeZ * 0.7, 0, 0, 0, 0.036, 0.055, 0.036, 0.62, 0.88, 1.0, 6);
+      drawPart(matCharHead, sphMesh,  0.22, 0.14 - drop2 * 0.28, eyeZ * 0.7, 0, 0, 0, 0.036, 0.055, 0.036, 0.62, 0.88, 1.0, 6);
+    }
+    if (role === 'p4' && (activeCue === 'p4_slap_head' || activeCue === 'p4_ready_idea')) {
+      drawPart(matCharHead, spearTipMesh, 0, 0.44 + Math.sin(time * 6.0) * 0.04, 0, 0, time * 4.0, 0, 0.9, 0.35, 0.9, 1.0, 0.92, 0.32, 6);
+      drawPart(matCharHead, spearTipMesh, 0, 0.44 + Math.sin(time * 6.0) * 0.04, 0, 3.14159, time * 4.0, 0, 0.9, 0.35, 0.9, 1.0, 0.92, 0.32, 6);
+    }
+
+    let browTilt = 0;
+    if (ritualDone || activeCue === 'peace_smile' || activeCue === 'sing_together') browTilt = 0.14;
+    else if (role === 'king' && activeCue === 'king_troubled') browTilt = 0.38;
+    else if (role === 'king' && !healed) browTilt = 0.30;
+    else if (role === 'queen' && (activeCue === 'queen_hold_tears' || activeCue === 'queen_walk_out' || !healed)) browTilt = 0.26;
+    else if (activeCue === 'three_angry_shout' && (role === 'p1' || role === 'p2' || role === 'p3')) browTilt = -0.36;
+    else if (act === 2 && (role === 'p1' || role === 'p2')) browTilt = -0.26;
+    const browCol = role === 'king' ? [0.92, 0.92, 0.94] : [0.12, 0.12, 0.14];
+    const browH = role === 'queen' ? 0.016 : 0.028;
+    drawPart(matCharHead, boxMesh, -0.10, eyeY+0.075, eyeZ+0.01, 0, 0,  browTilt, 0.09, browH, 0.02, browCol[0], browCol[1], browCol[2], 5);
+    drawPart(matCharHead, boxMesh,  0.10, eyeY+0.075, eyeZ+0.01, 0, 0, -browTilt, 0.09, browH, 0.02, browCol[0], browCol[1], browCol[2], 5);
+
+    // 說話嘴型即時張合（Lip-sync）
+    const talkOpen = isTalking ? Math.abs(Math.sin(time * 13.5 + basePx)) * 0.052 : 0.0;
+    if (role === 'king') {
+      const beardLift = talkOpen * 0.35;
+      drawPart(matCharHead, sphMesh, -0.06, -0.09 + beardLift, eyeZ+0.02, 0, 0,  0.22, 0.13, 0.06, 0.06, 0.94, 0.94, 0.96, 8);
+      drawPart(matCharHead, sphMesh,  0.06, -0.09 + beardLift, eyeZ+0.02, 0, 0, -0.22, 0.13, 0.06, 0.06, 0.94, 0.94, 0.96, 8);
+      if (isTalking || activeCue === 'sing_together') {
+        drawPart(matCharHead, sphMesh, 0, -0.125, eyeZ+0.01, 0, 0, 0, 0.075, 0.025 + talkOpen, 0.03, 0.65, 0.24, 0.22, 5);
+      }
+    } else {
+      const isShout = (activeCue === 'three_angry_shout' && (role === 'p1' || role === 'p2' || role === 'p3'));
+      const mouthW = isShout ? 0.11 : (ritualDone || activeCue === 'sing_together' ? 0.11 : (role === 'queen' ? 0.065 : 0.075));
+      const mouthH = isShout ? 0.065 : (0.024 + talkOpen);
+      const mouthCol = role === 'queen' ? [0.85, 0.34, 0.36] : (ritualDone || activeCue === 'sing_together' ? [0.85, 0.36, 0.34] : [0.55, 0.25, 0.22]);
+      drawPart(matCharHead, sphMesh, 0, -0.11, eyeZ+0.01, 0, 0, 0, mouthW, mouthH, 0.025, mouthCol[0], mouthCol[1], mouthCol[2], 5);
+    }
+
+    drawPart(matCharHead, sphMesh, 0, 0.06, -0.04, 0, 0, 0, headScale*1.03, headScale*0.92, headScale*0.96, 0.12, 0.12, 0.14, 5);
+    if (role === 'king') {
+      drawPart(matCharHead, cylMesh, 0, 0.26, 0, 0, 0, 0, 0.36, 0.14, 0.34, 0.95, 0.76, 0.24, 7);
+      drawPart(matCharHead, sphMesh, -0.1, 0.34, 0.08, 0, 0, 0, 0.12, 0.12, 0.12, 0.95, 0.76, 0.24, 7);
+      drawPart(matCharHead, sphMesh,  0.0, 0.36, 0.10, 0, 0, 0, 0.14, 0.15, 0.12, 0.95, 0.76, 0.24, 7);
+      drawPart(matCharHead, sphMesh,  0.1, 0.34, 0.08, 0, 0, 0, 0.12, 0.12, 0.12, 0.95, 0.76, 0.24, 7);
+    } else if (role === 'queen') {
+      drawPart(matCharHead, cylMesh, 0, 0.23, -0.02, -0.08, 0, 0, 0.46, 0.09, 0.42, 0.68, 0.16, 0.30, 5);
+      drawPart(matCharHead, cylMesh, 0, 0.19, -0.02, -0.08, 0, 0, 0.47, 0.03, 0.43, 0.92, 0.72, 0.28, 7);
+      [-1, 1].forEach((side) => {
+        drawPart(matCharHead, sphMesh, side * 0.23, -0.08, -0.04, 0, 0, 0, 0.09, 0.11, 0.09, 0.10, 0.10, 0.12, 5);
+        drawPart(matCharHead, sphMesh, side * 0.22, -0.18,  0.02, 0, 0, 0, 0.08, 0.10, 0.08, 0.10, 0.10, 0.12, 5);
+        drawPart(matCharHead, sphMesh, side * 0.20, -0.28,  0.08, 0, 0, 0, 0.07, 0.09, 0.07, 0.10, 0.10, 0.12, 5);
+      });
+    } else if (role === 'p1') {
+      drawPart(matCharHead, boxMesh, 0, 0.25, 0.02, 0, 0, 0, 0.32, 0.14, 0.26, 0.12, 0.12, 0.14, 5);
+    } else if (role === 'p2') {
+      drawPart(matCharHead, cylMesh, 0, 0.24, 0, 0, 0, 0, 0.40, 0.13, 0.38, 0.78, 0.22, 0.18, 5);
+      drawPart(matCharHead, cylMesh, 0, 0.19, 0, 0, 0, 0, 0.43, 0.05, 0.41, 0.92, 0.74, 0.26, 7);
+    } else if (role === 'p3') {
+      drawPart(matCharHead, cylMesh, 0, 0.25, 0, 0, 0, 0, 0.34, 0.12, 0.34, 0.68, 0.18, 0.16, 5);
+      drawPart(matCharHead, cylMesh, 0, 0.20, 0, 0, 0, 0, 0.36, 0.04, 0.36, 0.90, 0.72, 0.28, 7);
+    } else if (role === 'p4') {
+      drawPart(matCharHead, cylMesh, 0, 0.25, 0, 0, 0, 0, 0.40, 0.13, 0.38, 0.18, 0.56, 0.34, 5);
+      drawPart(matCharHead, cylMesh, 0, 0.20, 0, 0, 0, 0, 0.42, 0.04, 0.40, 0.88, 0.92, 0.88, 5);
+    }
+
+    // 依課文括號動作提示驅動雙臂關節（-X 側肩膀與 +X 側肩膀）
+    const sleeveCol = role === 'queen' ? [0.88, 0.36, 0.14] : robe;
+    const talkWave = isTalking ? Math.sin(time * 8.5) * 0.22 : 0.0;
+    let lArmRx = -0.18, lArmRz = 0.20;
+    let rArmRx = -0.25 - talkWave, rArmRz = -0.20;
+    let pointFingerR = false;
+
+    if (ritualDone || activeCue === 'sing_together') {
+      const sway = Math.sin(time * 5.0) * 0.18;
+      lArmRx = -2.45; lArmRz = 0.25 + sway;
+      rArmRx = -2.45; rArmRz = -0.25 + sway;
+    } else if (role === 'king') {
+      lArmRx = -0.92; lArmRz = 0.16;
+      rArmRx = -1.25 - talkWave * 0.8; rArmRz = -0.32;
+      if (activeCue === 'king_troubled') { lArmRx = -2.12; lArmRz = 0.42; } // 苦惱扶額
+      else if (activeCue === 'king_look_bow') { rArmRx = -1.48; rArmRz = 0.52; pointFingerR = true; } // 指向右側牆上弓箭
+      else if (activeCue === 'king_look_p1') { lArmRx = -1.42; lArmRz = -0.35; } // 指向可強
+    } else if (role === 'queen') {
+      if (activeCue === 'queen_hold_tears') {
+        // （強忍淚水）抬手輕拭眼角淚水
+        rArmRx = -2.05 + Math.sin(time * 6.5) * 0.10; rArmRz = -0.45;
+        lArmRx = -0.85; lArmRz = 0.15;
+      } else if (activeCue === 'queen_peek_listen') {
+        rArmRx = -1.95; rArmRz = -0.28; // 手攏耳邊偷聽
+      } else if (activeCue === 'queen_walk_out') {
+        lArmRx = -1.35 + Math.sin(time * 7.0) * 0.2; lArmRz = -0.30;
+        rArmRx = -1.35 - Math.sin(time * 7.0) * 0.2; rArmRz = 0.30;
+      } else if (activeCue === 'queen_give_ten') {
+        lArmRx = -1.35; lArmRz = 0.32; rArmRx = -1.35; rArmRz = -0.32; // 雙手把十枝箭交給可忠
+      } else if (walkSwing !== 0) {
+        lArmRx = -walkSwing * 0.7; rArmRx = walkSwing * 0.7;
+      }
+    } else {
+      // 四位王子專屬姿勢與括號動作
+      if (role === 'p1') { lArmRx = -0.95; rArmRx = -0.95; }
+      if (role === 'p4') { lArmRx = -1.05; }
+      if (activeCue === 'queen_peek_listen') {
+        lArmRx = -1.1 - Math.sin(time * 8.0 + basePx) * 0.35;
+        rArmRx = -1.2 + Math.cos(time * 8.0 + basePx) * 0.35;
+      } else if (role === 'p1' && activeCue === 'p1_flex') {
+        // 大王子炫耀強壯二頭肌
+        const flex = Math.sin(time * 7.0) * 0.25;
+        lArmRx = -1.85 + flex; lArmRz = -0.45;
+        rArmRx = -1.85 - flex; rArmRz = 0.45;
+      } else if (role === 'p2' && activeCue === 'p2_salute') {
+        rArmRx = -1.55 + Math.sin(time * 6.0) * 0.15; rArmRz = -0.52; // 拍胸表忠心
+      } else if (role === 'p3' && activeCue === 'p3_point_self') {
+        // （手指自己）
+        rArmRx = -1.68 + Math.sin(time * 6.5) * 0.10; rArmRz = -0.58; pointFingerR = true;
+      } else if (role === 'p4' && (activeCue === 'p4_point_each' || activeCue === 'p4_proud')) {
+        // （說到誰就把手指向誰）伸直右臂指向目標哥哥
+        if (activeCue === 'p4_point_each') {
+          rArmRx = -1.54 + Math.sin(time * 8.0) * 0.08; rArmRz = -0.05; pointFingerR = true;
+        } else {
+          rArmRx = -1.65; rArmRz = -0.55; pointFingerR = true;
+        }
+      } else if (activeCue === 'three_angry_shout' && (role === 'p1' || role === 'p2' || role === 'p3')) {
+        // （生氣大喊）高舉雙手揮動
+        const wave = Math.sin(time * 12.0 + basePx) * 0.28;
+        lArmRx = -2.35 + wave; lArmRz = -0.25;
+        rArmRx = -2.35 - wave; rArmRz = 0.25;
+      } else if (activeCue === 'princes_kneel_salute' || activeCue === 'princes_bow_low') {
+        lArmRx = -1.25; lArmRz = 0.45; rArmRx = -1.25; rArmRz = -0.45; // 拱手低頭
+      } else if (role === 'p1' && activeCue === 'p1_snap_arrow') {
+        const snapped = cueElapsed > 0.7;
+        lArmRx = snapped ? -1.45 : -1.35; lArmRz = snapped ? -0.25 : 0.35;
+        rArmRx = snapped ? -1.45 : -1.35; rArmRz = snapped ? 0.25 : -0.35;
+      } else if (role === 'p2' && activeCue === 'p2_eager_grab') {
+        rArmRx = -2.15 + Math.sin(time * 10.0) * 0.22; rArmRz = 0.15; // （搶著說）舉手搶話
+      } else if ((role === 'p2' && activeCue === 'p2_strain_ten') || (role === 'p1' && activeCue === 'p1_sweat_ten') || (role === 'p3' && activeCue === 'p3_shake_ten')) {
+        const strain = Math.sin(time * 22.0) * 0.08;
+        lArmRx = -1.38 + strain; lArmRz = 0.38;
+        rArmRx = -1.38 - strain; rArmRz = -0.38;
+      } else if (role === 'p4' && activeCue === 'p4_slap_head') {
+        // （靈光一閃，拍頭）右手高舉彎向自己額頭／帽沿拍動
+        rArmRx = -2.78 + Math.sin(time * 10.0) * 0.16; rArmRz = -0.62;
+      }
+    }
+
+    drawPart(matCharRoot, sphMesh, -bodyW*0.56, 1.00, 0, 0, 0, 0, 0.16, 0.16, 0.16, sleeveCol[0], sleeveCol[1], sleeveCol[2], 5);
+    setEulerTRS(matArm, -bodyW*0.56, 1.00, 0, lArmRx, 0, lArmRz, 1, 1, 1);
+    mulMat4(matArm, matCharRoot, matArm);
+    drawPart(matArm, cylMesh, 0, -0.17, 0, 0, 0, 0, 0.15, 0.34, 0.15, sleeveCol[0], sleeveCol[1], sleeveCol[2], 5);
+    if (role === 'king') drawPart(matArm, cylMesh, 0, -0.28, 0, 0, 0, 0, 0.16, 0.06, 0.16, 0.92, 0.48, 0.14, 5);
+    drawPart(matArm, sphMesh, 0, -0.36, 0, 0, 0, 0, 0.12, 0.12, 0.12, 0.94, 0.78, 0.66, 5);
+
+    drawPart(matCharRoot, sphMesh,  bodyW*0.56, 1.00, 0, 0, 0, 0, 0.16, 0.16, 0.16, sleeveCol[0], sleeveCol[1], sleeveCol[2], 5);
+    setEulerTRS(matArm,  bodyW*0.56, 1.00, 0, rArmRx, 0, rArmRz, 1, 1, 1);
+    mulMat4(matArm, matCharRoot, matArm);
+    drawPart(matArm, cylMesh, 0, -0.17, 0, 0, 0, 0, 0.15, 0.34, 0.15, sleeveCol[0], sleeveCol[1], sleeveCol[2], 5);
+    if (role === 'king') drawPart(matArm, cylMesh, 0, -0.28, 0, 0, 0, 0, 0.16, 0.06, 0.16, 0.92, 0.48, 0.14, 5);
+    drawPart(matArm, sphMesh, 0, -0.36, 0, 0, 0, 0, 0.12, 0.12, 0.12, 0.94, 0.78, 0.66, 5);
+    if (pointFingerR) {
+      // 明確伸出的立體食指（用於「手指自己」與「說到誰就把手指向誰」）
+      drawPart(matArm, cylMesh, 0, -0.45, 0, 0, 0, 0, 0.038, 0.13, 0.038, 0.94, 0.78, 0.66, 5);
+    }
+
+    // 第三幕括號劇情實景 3D 箭矢互動道具（拿起一枝箭折斷 ／ 王后交出十枝箭 ／ 三兄弟輪流搶折十枝箭）
+    if (role === 'p1' && activeCue === 'p1_snap_arrow') {
+      if (cueElapsed <= 0.7) {
+        drawPart(matCharRoot, cylMesh, 0, 1.02, 0.34, 0, 0, 1.5708, 0.035, 0.78, 0.035, 0.82, 0.58, 0.26, 2);
+      } else {
+        drawPart(matCharRoot, cylMesh, -0.20, 0.98, 0.34, 0, 0,  1.15, 0.035, 0.38, 0.035, 0.82, 0.58, 0.26, 2);
+        drawPart(matCharRoot, cylMesh,  0.20, 0.98, 0.34, 0, 0, -1.15, 0.035, 0.38, 0.035, 0.82, 0.58, 0.26, 2);
+      }
+    }
+    if ((role === 'queen' && activeCue === 'queen_give_ten') ||
+        (role === 'p2' && activeCue === 'p2_strain_ten') ||
+        (role === 'p1' && activeCue === 'p1_sweat_ten') ||
+        (role === 'p3' && activeCue === 'p3_shake_ten')) {
+      const bend = role === 'queen' ? 0 : Math.sin(time * 24.0) * 0.08;
+      drawPart(matCharRoot, cylMesh, -0.16, 1.00 + bend * 0.2, 0.35, 0, 0, 1.5708 + bend, 0.13, 0.44, 0.13, 0.76, 0.50, 0.22, 2);
+      drawPart(matCharRoot, cylMesh,  0.16, 1.00 + bend * 0.2, 0.35, 0, 0, 1.5708 - bend, 0.13, 0.44, 0.13, 0.76, 0.50, 0.22, 2);
+      drawPart(matCharRoot, cylMesh,  0.00, 1.01 + bend * 0.25, 0.35, 0, 0, 1.5708, 0.145, 0.10, 0.145, 0.94, 0.76, 0.24, 7);
+    }
+
+    // 平時待機專屬代表道具（第二幕展示長短處時手持，第三幕跪在床前時收起以專注折箭演出）
+    if (!ritualDone && activeCue !== 'sing_together' && act !== 3) {
+      if (role === 'p1') {
+        drawPart(matCharRoot, cylMesh, -0.36, 0.95, 0.28, 0.3, 0, 0.2, 0.06, 0.82, 0.06, 0.45, 0.28, 0.14, 2);
+        drawPart(matCharRoot, boxMesh, -0.36, 1.32, 0.22, -0.4, 0, 0.2, 0.06, 0.26, 0.06, 0.85, 0.65, 0.25, 7);
+        drawPart(matCharRoot, cylMesh,  0.22, 0.90, -0.22, 0.2, 0, -0.3, 0.16, 0.55, 0.12, 0.55, 0.22, 0.14, 1);
+      } else if (role === 'p2') {
+        drawPart(matCharRoot, cylMesh, -0.42, 0.88, 0.18, 1.57, 0.3, 0, 0.52, 0.08, 0.52, 0.55, 0.58, 0.62, 7);
+        drawPart(matCharRoot, sphMesh, -0.44, 0.88, 0.21, 0, 0, 0, 0.18, 0.18, 0.08, 0.92, 0.72, 0.22, 7);
+        drawPart(matCharRoot, cylMesh,  0.38, 1.05, 0.16, 0.1, 0, 0, 0.04, 1.85, 0.04, 0.42, 0.26, 0.14, 2);
+        drawPart(matCharRoot, boxMesh,  0.38, 2.02, 0.24, 0, 0, 0.78, 0.12, 0.12, 0.04, 0.85, 0.88, 0.92, 7);
+      } else if (role === 'p3') {
+        drawPart(matCharRoot, cylMesh,  0.42, 0.76, 0.20, 0, 0, 0, 0.34, 0.24, 0.34, 0.65, 0.48, 0.26, 2);
+        drawPart(matCharRoot, sphMesh,  0.38, 0.90, 0.18, 0, 0, 0, 0.12, 0.10, 0.12, 0.24, 0.62, 0.30, 5);
+        drawPart(matCharRoot, sphMesh,  0.46, 0.91, 0.22, 0, 0, 0, 0.11, 0.10, 0.11, 0.32, 0.72, 0.36, 5);
+        drawPart(matCharRoot, sphMesh,  0.42, 0.92, 0.15, 0, 0, 0, 0.10, 0.10, 0.10, 0.82, 0.35, 0.28, 5);
+      } else if (role === 'p4') {
+        drawPart(matCharRoot, boxMesh,  0.34, 0.92, 0.26, -0.4, 0.2, 0, 0.36, 0.28, 0.03, 0.94, 0.88, 0.72, 1);
+        drawPart(matCharRoot, cylMesh,  0.16, 0.92, 0.28, -0.4, 0.2, 0, 0.06, 0.34, 0.06, 0.48, 0.28, 0.14, 2);
+        drawPart(matCharRoot, cylMesh,  0.52, 0.92, 0.24, -0.4, 0.2, 0, 0.06, 0.34, 0.06, 0.48, 0.28, 0.14, 2);
+      }
+    } else if ((ritualDone || activeCue === 'sing_together') && role !== 'king' && role !== 'queen') {
+      drawPart(matCharRoot, cylMesh, 0, 1.65 + Math.sin(time * 3.0) * 0.05, 0.18, 0, 0, 1.57, 0.14, 0.95, 0.14, 1.0, 0.82, 0.28, 6);
+    }
+  }
+
+  // =========================================================================
+  // 7. 嚴格三幕劇狀態機、鏡頭運鏡、對話框與幕落測驗
+  // =========================================================================
+  const BASE_EYE_Y = 1.20;
+  const state = {
+    started: false,
+    act: 1,
+    // step: 'act1_king' -> 'act1_queen' -> 'act1_bow' -> 'act2_princes' -> 'act3_p1' -> 'act3_queen_ten' -> 'act3_p4' -> 'done'
+    step: 'act1_king',
+    firstActHealed: false,
+    ritualDone: false,
+    goldBurst: 0,
+    meteorIntensity: 0,
+    // 開場直接出生在第一幕：國王房間（1.20m Q版平視高度＋慣性步伐系統）
+    player: { x: 0.0, y: BASE_EYE_Y, elevOffset: 0.0, z: -2.55, yaw: 0.0, pitch: 0.03, vx: 0.0, vz: 0.0, velYaw: 0.0, velPitch: 0.0, walkPhase: 0.0 },
+    keys: {}, joyX: 0, joyY: 0, elevDir: 0,
+    focusTarget: null,
+    dialogueQueue: null,
+    dialogueIdx: 0,
+    onDialogueDone: null,
+    camFocusRole: null,
+    activeCue: null,
+    cueStartTime: 0,
+    activeTalkers: null
+  };
+
+  // 動態角色座標表（第二幕在帳外爭吵，第三幕在床前跪立）
+  const CHAR_POS = {
+    king:  [0.0, 0.16, -5.56, 0.0],
+    queen: [-2.05, 0.06, -4.85, 0.62],
+    p1:    [-2.5, 0.0, 9.8, 0.6],
+    p2:    [-0.9, 0.0, 10.6, 0.2],
+    p3:    [0.9, 0.0, 10.6, -0.2],
+    p4:    [2.5, 0.0, 9.8, -0.6],
+    bow:   [2.6, 2.25, -6.5, 0.0]
+  };
+
+  // 操控綁定（含絲滑慣性轉頭阻尼）
+  window.addEventListener('keydown', (e) => state.keys[e.code] = true);
+  window.addEventListener('keyup', (e) => state.keys[e.code] = false);
+  let dragActive = false, lastX = 0, lastY = 0;
+  canvas.addEventListener('mousedown', (e) => { dragActive = true; lastX = e.clientX; lastY = e.clientY; });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragActive || state.dialogueQueue) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    state.player.yaw -= dx * 0.0032;
+    state.player.pitch = Math.max(-1.05, Math.min(1.05, state.player.pitch - dy * 0.0032));
+    state.player.velYaw = -dx * 0.095;
+    state.player.velPitch = -dy * 0.095;
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  window.addEventListener('mouseup', () => dragActive = false);
+
+  const joyEl = document.getElementById('touch-joystick'), knobEl = document.getElementById('joystick-knob');
+  let joyTouchId = null, lookTouchId = null, lookLX = 0, lookLY = 0;
+  joyEl.addEventListener('touchstart', (e) => { joyTouchId = e.changedTouches[0].identifier; updateJoystick(e.changedTouches[0]); }, { passive: false });
+  joyEl.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === joyTouchId) updateJoystick(t); }, { passive: false });
+  joyEl.addEventListener('touchend', (e) => {
+    for (const t of e.changedTouches) if (t.identifier === joyTouchId) { joyTouchId = null; state.joyX = 0; state.joyY = 0; knobEl.style.transform = 'translate(0,0)'; }
+  });
+  function updateJoystick(t) {
+    const r = joyEl.getBoundingClientRect(), cx = r.left + r.width/2, cy = r.top + r.height/2;
+    let dx = t.clientX - cx, dy = t.clientY - cy, dist = Math.hypot(dx, dy);
+    if (dist > 38) { dx = dx/dist*38; dy = dy/dist*38; }
+    knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+    state.joyX = dx / 38; state.joyY = dy / 38;
+  }
+  canvas.addEventListener('touchstart', (e) => {
+    for (const t of e.changedTouches) if (t.clientX > window.innerWidth * 0.35 && lookTouchId === null) { lookTouchId = t.identifier; lookLX = t.clientX; lookLY = t.clientY; }
+  }, { passive: false });
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (state.dialogueQueue) return;
+    for (const t of e.changedTouches) if (t.identifier === lookTouchId) {
+      const dx = t.clientX - lookLX, dy = t.clientY - lookLY;
+      state.player.yaw -= dx * 0.004;
+      state.player.pitch = Math.max(-1.05, Math.min(1.05, state.player.pitch - dy * 0.004));
+      state.player.velYaw = -dx * 0.11;
+      state.player.velPitch = -dy * 0.11;
+      lookLX = t.clientX; lookLY = t.clientY;
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchend', (e) => { for (const t of e.changedTouches) if (t.identifier === lookTouchId) lookTouchId = null; });
+  document.getElementById('btn-up').addEventListener('mousedown', () => state.elevDir = 1);
+  document.getElementById('btn-up').addEventListener('touchstart', (e) => { e.preventDefault(); state.elevDir = 1; });
+  document.getElementById('btn-down').addEventListener('mousedown', () => state.elevDir = -1);
+  document.getElementById('btn-down').addEventListener('touchstart', (e) => { e.preventDefault(); state.elevDir = -1; });
+  window.addEventListener('mouseup', () => state.elevDir = 0);
+  window.addEventListener('touchend', () => state.elevDir = 0);
+
+  // 簾幕轉場
+  function showCurtain(actText, titleText, subText, cb) {
+    const ov = document.getElementById('curtain-overlay');
+    document.getElementById('curtain-act').textContent = actText;
+    document.getElementById('curtain-title').textContent = titleText;
+    document.getElementById('curtain-sub').textContent = subText;
+    ov.classList.add('active');
+    setTimeout(() => {
+      if (cb) cb();
+      ov.classList.remove('active');
+    }, 2200);
+  }
+
+  document.getElementById('btn-enter').addEventListener('click', () => {
+    sound.init();
+    state.started = true;
+    document.getElementById('launch-screen').classList.add('hidden');
+    showCurtain('第一幕・幕起', '國王的煩惱', '地點：國王房間｜走近病榻上的【國王】，聽聽他的心事。');
+  });
+
+  document.getElementById('btn-mute').addEventListener('click', () => {
+    const next = !sound.muted;
+    sound.setMuted(next);
+    document.getElementById('btn-mute').textContent = next ? '🔇 音效：關' : '🔊 音效：開';
+  });
+
+  // 劇本對話框控制
+  const dlgBar = document.getElementById('dialogue-bar');
+  function startDialogue(lines, onDone) {
+    state.dialogueQueue = lines;
+    state.dialogueIdx = 0;
+    state.onDialogueDone = onDone;
+    renderDialogueLine();
+    dlgBar.classList.add('open');
+  }
+  function renderDialogueLine() {
+    const line = state.dialogueQueue[state.dialogueIdx];
+    document.getElementById('dlg-speaker').textContent = line.speaker;
+    // 將台詞內所有（括號動作提示）高亮渲染為翠綠舞台動作膠囊
+    const htmlText = line.text.replace(/（([^）]+)）/g, '<span class="dlg-stage-dir">🎬（$1）</span>');
+    document.getElementById('dlg-text').innerHTML = htmlText;
+    state.camFocusRole = line.focus;
+    state.activeCue = line.cue || null;
+    state.activeTalkers = line.talkers || null;
+    state.cueStartTime = performance.now() * 0.001;
+    // 觸發特定括號動作的同步音效與光影反應
+    if (state.activeCue === 'p1_snap_arrow') {
+      setTimeout(() => { if (state.activeCue === 'p1_snap_arrow') sound.playSnap(); }, 680);
+    } else if (state.activeCue === 'p2_strain_ten' || state.activeCue === 'p1_sweat_ten' || state.activeCue === 'p3_shake_ten') {
+      sound.playStrain();
+    } else if (state.activeCue === 'p4_slap_head' || state.activeCue === 'sing_together') {
+      sound.playTriumph();
+      if (state.activeCue === 'sing_together') {
+        state.goldBurst = 1.0;
+        state.meteorIntensity = 1.0;
+      }
+    }
+  }
+  dlgBar.addEventListener('click', () => {
+    if (!state.dialogueQueue) return;
+    state.dialogueIdx++;
+    if (state.dialogueIdx >= state.dialogueQueue.length) {
+      dlgBar.classList.remove('open');
+      state.dialogueQueue = null;
+      state.camFocusRole = null;
+      state.activeCue = null;
+      state.activeTalkers = null;
+      const done = state.onDialogueDone;
+      state.onDialogueDone = null;
+      if (done) done();
+    } else {
+      renderDialogueLine();
+    }
+  });
+
+  // 幕落小測驗
+  const quizModal = document.getElementById('quiz-modal');
+  function openActQuiz(actNum, onPass) {
+    const q = ACT_QUIZZES[actNum];
+    document.getElementById('qm-title').textContent = q.title;
+    document.getElementById('qm-clue').textContent = q.clue;
+    const vRow = document.getElementById('qm-vocab-row'), vDet = document.getElementById('qm-vocab-detail');
+    vRow.innerHTML = ''; vDet.classList.remove('show');
+    q.vocabs.forEach((v) => {
+      const btn = document.createElement('button');
+      btn.className = 'vocab-chip'; btn.textContent = '📖 ' + v.word;
+      btn.onclick = () => { vDet.textContent = `【${v.word}】${v.desc}`; vDet.classList.add('show'); };
+      vRow.appendChild(btn);
+    });
+    document.getElementById('qm-question').textContent = q.question;
+    const optWrap = document.getElementById('qm-options'), fb = document.getElementById('qm-feedback');
+    optWrap.innerHTML = ''; fb.className = 'quiz-feedback'; fb.textContent = '';
+    q.options.forEach((optText, idx) => {
+      const b = document.createElement('button');
+      b.className = 'quiz-opt';
+      b.textContent = `${['A','B','C','D'][idx]}. ${optText}`;
+      b.onclick = () => {
+        if (idx === q.answer) {
+          fb.className = 'quiz-feedback ok'; fb.textContent = q.okMsg;
+          sound.playTriumph();
+          setTimeout(() => { quizModal.classList.remove('open'); onPass(); }, 1300);
+        } else {
+          fb.className = 'quiz-feedback err'; fb.textContent = q.wrongHint;
+        }
+      };
+      optWrap.appendChild(b);
+    });
+    quizModal.classList.add('open');
+  }
+
+  // 第三幕折箭儀式
+  const ritualModal = document.getElementById('ritual-modal');
+  document.getElementById('rm-close').addEventListener('click', () => ritualModal.classList.remove('open'));
+
+  function openOneArrowRitual() {
+    const body = document.getElementById('rm-body');
+    document.getElementById('rm-title').textContent = '第三幕｜幫大王子可強折「一枝箭」';
+    body.innerHTML = `
+      <div class="clue-box">國王看著可強：「來拿一枝箭，把它折斷。」</div>
+      <div class="arrow-svg-wrap">
+        <svg id="svg-one-arrow" width="240" height="40" viewBox="0 0 240 40">
+          <line x1="20" y1="20" x2="210" y2="20" stroke="#d49b54" stroke-width="6" stroke-linecap="round"/>
+          <polygon points="210,12 232,20 210,28" fill="#cbd5e1"/>
+          <polygon points="20,13 38,20 20,27" fill="#e65a4f"/>
+        </svg>
+      </div>
+      <button id="btn-snap-one" class="btn-primary">點擊折斷一枝箭</button>
+    `;
+    ritualModal.classList.add('open');
+    document.getElementById('btn-snap-one').onclick = () => {
+      sound.playSnap();
+      document.getElementById('svg-one-arrow').innerHTML = `
+        <line x1="20" y1="26" x2="112" y2="12" stroke="#d49b54" stroke-width="6" stroke-linecap="round"/>
+        <line x1="128" y1="12" x2="210" y2="26" stroke="#d49b54" stroke-width="6" stroke-linecap="round"/>
+        <text x="120" y="36" fill="#ffb86c" font-size="14" text-anchor="middle" font-weight="bold">啪！輕鬆折斷！</text>
+      `;
+      setTimeout(() => {
+        ritualModal.classList.remove('open');
+        startDialogue(SCRIPTS.act3_after_one, () => {
+          state.step = 'act3_queen_ten';
+        });
+      }, 950);
+    };
+  }
+
+  function openTenArrowsRitual() {
+    const body = document.getElementById('rm-body');
+    document.getElementById('rm-title').textContent = '第三幕｜幫可忠、可強、可仁折「十枝箭」';
+    body.innerHTML = `
+      <div class="clue-box">王后把十枝箭交給可忠。請<strong>連點或長按</strong>下方按鈕，輪流幫可忠、可強、可仁使勁折斷這把十枝箭！</div>
+      <div class="arrow-svg-wrap">
+        <svg id="svg-ten-arrows" width="250" height="72" viewBox="0 0 250 72">
+          <g id="bundle-group">
+            <rect x="25" y="18" width="190" height="34" rx="8" fill="#b87e3c" stroke="#f6d083" stroke-width="2"/>
+            <line x1="115" y1="16" x2="115" y2="54" stroke="#f6d083" stroke-width="4"/>
+            <line x1="135" y1="16" x2="135" y2="54" stroke="#f6d083" stroke-width="4"/>
+            <polygon points="215,20 242,35 215,50" fill="#e2e8f0"/>
+          </g>
+        </svg>
+      </div>
+      <div class="power-bar-bg"><div id="power-fill" class="power-bar-fill"></div></div>
+      <button id="btn-strain" class="btn-primary">連點／長按施力折箭</button>
+    `;
+    ritualModal.classList.add('open');
+    let power = 0, holdTimer = null;
+    const fill = document.getElementById('power-fill'), grp = document.getElementById('bundle-group');
+    function addPower() {
+      if (power >= 100) return;
+      power = Math.min(100, power + 18);
+      fill.style.width = power + '%';
+      sound.playStrain();
+      state.goldBurst = 0.25 + (power / 100) * 0.55;
+      grp.setAttribute('transform', `translate(0, ${(Math.random()-0.5)*6}) scale(1, ${1 - power*0.0015})`);
+      if (power >= 100) {
+        clearInterval(holdTimer);
+        setTimeout(() => {
+          ritualModal.classList.remove('open');
+          startDialogue(SCRIPTS.act3_after_ten, () => {
+            state.step = 'act3_p4';
+          });
+        }, 700);
+      }
+    }
+    const btn = document.getElementById('btn-strain');
+    btn.onclick = addPower;
+    btn.onmousedown = () => { holdTimer = setInterval(addPower, 160); };
+    btn.ontouchstart = (e) => { e.preventDefault(); addPower(); holdTimer = setInterval(addPower, 160); };
+    window.addEventListener('mouseup', () => clearInterval(holdTimer));
+    window.addEventListener('touchend', () => clearInterval(holdTimer));
+  }
+
+  function openFinalSummary() {
+    const body = document.getElementById('rm-body');
+    document.getElementById('rm-title').textContent = '【幕落】國王的結語與長短處總結';
+    body.innerHTML = `
+      <div class="clue-box">
+        <strong>可智靈光一閃：</strong>「父王不是要我們把箭折斷，而是想告訴我們重要的道理。」<br>
+        <strong>國王：</strong>「不論我把王位傳給誰，你們都要團結一心，守護國家。」<br>
+        <strong>同聲高唱：</strong>「王子多，福氣多。兄弟同心來合作，各有所長為家國。」
+      </div>
+      <table class="summary-table">
+        <tr><th>角色</th><th>長處</th><th>短處</th></tr>
+        <tr><td>大王子・可強</td><td>力氣強大</td><td>心眼小、以大欺小</td></tr>
+        <tr><td>二王子・可忠</td><td>忠心不二</td><td>不分善惡、愛說大話</td></tr>
+        <tr><td>三王子・可仁</td><td>心地良善</td><td>做事懶散</td></tr>
+        <tr><td>四王子・可智</td><td>博學多識、聰明</td><td>一度也只顧著爭王位</td></tr>
+      </table>
+      <p style="font-size:13px;color:#a9f5cf;margin-bottom:14px;">✨ 帳外夜空已亮起流星雨，眾王子也齊舉金箭！關閉此卡後可自由重遊王庭大帳。</p>
+      <button id="btn-free-roam" class="btn-primary">自由重遊帳殿與星夜</button>
+    `;
+    ritualModal.classList.add('open');
+    document.getElementById('btn-free-roam').onclick = () => ritualModal.classList.remove('open');
+  }
+
+  // 互動按鈕觸發劇情步驟
+  document.getElementById('interact-btn').addEventListener('click', () => {
+    if (!state.focusTarget) return;
+    const step = state.step;
+    if (step === 'act1_king') {
+      startDialogue(SCRIPTS.act1_king, () => { state.step = 'act1_queen'; });
+    } else if (step === 'act1_queen') {
+      startDialogue(SCRIPTS.act1_queen, () => { state.step = 'act1_bow'; });
+    } else if (step === 'act1_bow') {
+      state.firstActHealed = true;
+      startDialogue(SCRIPTS.act1_bow, () => {
+        openActQuiz(1, () => {
+          state.act = 2;
+          state.step = 'act2_princes';
+          showCurtain('第一幕・幕落 → 第二幕・幕起', '王子們的爭吵', '地點：國王房間外｜走出大帳，聽聽四位王子的爭吵與王后的制止。', () => {
+            // 王后移至門簾後方偷聽
+            CHAR_POS.queen = [-2.0, 0.06, 6.2, 0.2];
+          });
+        });
+      });
+    } else if (step === 'act2_princes') {
+      startDialogue(SCRIPTS.act2_princes, () => {
+        openActQuiz(2, () => {
+          state.act = 3;
+          state.step = 'act3_p1';
+          showCurtain('第二幕・幕落 → 第三幕・幕起', '國王的最後一堂課', '地點：國王房間｜王子們跪在床前，點擊【大王子・可強】開始折箭。', () => {
+            // 第三幕：玩家回到國王房間，王后坐回床邊木凳，四王子於床前左右八字半圓形跪立（不遮擋國王且正側面朝向舞台）
+            state.player.x = 0.0; state.player.z = -1.75; state.player.elevOffset = 0.0;
+            state.player.vx = 0.0; state.player.vz = 0.0; state.player.yaw = 0.0; state.player.pitch = 0.02;
+            CHAR_POS.queen = [-2.05, 0.06, -4.85, 0.62];
+            CHAR_POS.p1 = [-2.15, 0.0, -2.95, 1.05];
+            CHAR_POS.p2 = [-1.08, 0.0, -3.55, 0.85];
+            CHAR_POS.p3 = [ 1.08, 0.0, -3.55, -0.85];
+            CHAR_POS.p4 = [ 2.15, 0.0, -2.95, -1.05];
+            startDialogue(SCRIPTS.act3_intro, null);
+          });
+        });
+      });
+    } else if (step === 'act3_p1') {
+      openOneArrowRitual();
+    } else if (step === 'act3_queen_ten') {
+      openTenArrowsRitual();
+    } else if (step === 'act3_p4') {
+      startDialogue(SCRIPTS.act3_finale, () => {
+        state.step = 'done';
+        state.ritualDone = true;
+        state.goldBurst = 1.0;
+        state.meteorIntensity = 1.0;
+        sound.playTriumph();
+        openFinalSummary();
+      });
+    }
+  });
+
+  // =========================================================================
+  // 8. 主動畫迴圈（Zero-Allocation Render Loop）
+  // =========================================================================
+  let lastTime = performance.now();
+  const hudAct = document.getElementById('hud-act'), hudProg = document.getElementById('hud-progress');
+  const hudZone = document.getElementById('hud-zone'), hudTask = document.getElementById('hud-task');
+  const focusLabel = document.getElementById('focus-label'), crossDot = document.getElementById('crosshair-dot');
+  const interactBtn = document.getElementById('interact-btn');
+
+  function getTargetMeta() {
+    switch (state.step) {
+      case 'act1_king': return { key: 'king', label: '病榻上的國王', btn: '聆聽國王心事', hint: '提示：走近病榻上的【國王】對話' };
+      case 'act1_queen': return { key: 'queen', label: '床前的王后', btn: '聽王后的安慰', hint: '提示：走近床邊的【王后】對話' };
+      case 'act1_bow': return { key: 'bow', label: '牆上掛著的弓箭', btn: '檢視牆上弓箭', hint: '提示：走近軟榻後方牆上的【弓箭】' };
+      case 'act2_princes': return { key: 'p2', label: '正在爭吵的四位王子', btn: '觀看第二幕爭吵', hint: '提示：走出大帳，走近帳外的【四位王子】' };
+      case 'act3_p1': return { key: 'p1', label: '大王子・可強', btn: '幫可強折一枝箭', hint: '提示：點擊床前的【大王子・可強】折一枝箭' };
+      case 'act3_queen_ten': return { key: 'queen', label: '王后與十枝箭', btn: '幫王子折十枝箭', hint: '提示：點擊【王后】領取十枝箭挑戰' };
+      case 'act3_p4': return { key: 'p4', label: '四王子・可智', btn: '聽可智悟出道理', hint: '提示：點擊靈光一閃的【四王子・可智】' };
+      default: return null;
+    }
+  }
+
+  // 預配置靜態常數表（Render Loop 零記憶體配置）
+  const CHAR_NAMES = ['king','queen','p1','p2','p3','p4'];
+  const TENT_CORNERS = [[-6.4,-6.4],[6.4,-6.4],[-6.4,6.4],[6.4,6.4]];
+  const BEAM_ZS = [-4.5, -1.5, 1.5, 4.5];
+  const BRAZIER_FEET = [0, 2.0944, 4.1888];
+  const FIRE_LOGS = [
+    [-0.18, 0.56, -0.05,  0.48,  0.3,  1.05],
+    [ 0.18, 0.56,  0.06, -0.46,  0.8, -1.00],
+    [ 0.02, 0.58, -0.18,  0.52,  1.9,  0.95],
+    [-0.12, 0.60,  0.16, -0.50,  2.6, -0.92],
+    [ 0.14, 0.62, -0.10,  0.38, -0.7,  1.12],
+    [-0.04, 0.64,  0.04, -0.35,  1.2,  1.18]
+  ];
+  const FIRE_COALS = [
+    [ 0.00, 0.54,  0.00, 0.24, 0.0],
+    [-0.22, 0.51,  0.10, 0.19, 1.1],
+    [ 0.21, 0.52, -0.08, 0.20, 2.3],
+    [-0.10, 0.53, -0.20, 0.18, 3.4],
+    [ 0.12, 0.51,  0.20, 0.19, 4.2],
+    [-0.28, 0.49, -0.12, 0.16, 0.7],
+    [ 0.27, 0.50,  0.12, 0.16, 2.9],
+    [ 0.03, 0.61, -0.04, 0.17, 1.8],
+    [-0.08, 0.59,  0.09, 0.16, 3.9]
+  ];
+  const QUIVER_ARROWS = [
+    [ 0.00,  0.00,  0.04,  0.05],
+    [-0.05,  0.03, -0.06,  0.12],
+    [ 0.05, -0.02,  0.08, -0.10],
+    [-0.03, -0.05, -0.10, -0.08],
+    [ 0.04,  0.05,  0.05,  0.11],
+    [-0.06, -0.01,  0.09,  0.04],
+    [ 0.02,  0.06, -0.08, -0.06]
+  ];
+  const WALL_ARROWS_X = [0.24, 0.44];
+
+  function getRoleEyeHeight(role) {
+    if (role === 'king') return 1.34;
+    if (role === 'bow') return 2.25;
+    if (role === 'queen') return state.act === 2 ? 1.40 : 1.24;
+    return (state.act === 3 && !state.ritualDone) ? 1.12 : 1.40;
+  }
+
+  function drawContactShadow(tx, ty, tz, sx, sz, alpha) {
+    setTRS(matModel, tx, ty, tz, 0, sx, 1, sz);
+    gl.uniformMatrix4fv(uModel, false, matModel);
+    gl.uniform3f(uBaseColor, alpha, 0, 0);
+    gl.uniform1i(uMatType, 9);
+    gl.bindVertexArray(shadowQuadMesh.vao);
+    gl.drawElements(gl.TRIANGLES, shadowQuadMesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  function drawQuiverBundle(px, py, pz, rx, ry, rz, isRedCloud) {
+    setEulerTRS(matCharRoot, px, py, pz, rx, ry, rz, 1, 1, 1);
+    // 長筒束口皮箭袋袋身＋金銅袋口環＋皮革背帶
+    if (isRedCloud) {
+      drawPart(matCharRoot, quiverBagMesh, 0, 0, 0, 0, 0, 0, 1.0, 1.0, 1.0, 0.72, 0.16, 0.14, 10);
+      drawPart(matCharRoot, cylMesh, 0, -0.12, 0.145, 0.08, 0, 0, 0.045, 0.56, 0.02, 0.46, 0.12, 0.10, 1);
+    } else {
+      drawPart(matCharRoot, quiverBagMesh, 0, 0, 0, 0, 0, 0, 1.05, 1.05, 1.05, 0.46, 0.26, 0.14, 1);
+    }
+    drawPart(matCharRoot, cylMesh, 0, 0.28, 0, 0, 0, 0, 0.275, 0.05, 0.275, 0.86, 0.66, 0.24, 7);
+    // 袋口探出的整簇立體木箭與紅白箭羽
+    for (let i = 0; i < QUIVER_ARROWS.length; i++) {
+      const qa = QUIVER_ARROWS[i];
+      setEulerTRS(matArm, qa[0], 0.36, qa[1], qa[2], 0, qa[3], 1, 1, 1);
+      mulMat4(matArm, matCharRoot, matArm);
+      drawPart(matArm, cylMesh, 0, 0.08, 0, 0, 0, 0, 0.024, 0.48, 0.024, 0.80, 0.60, 0.30, 2);
+      drawPart(matArm, boxMesh, -0.022, 0.27, 0, 0, 0,  0.22, 0.038, 0.12, 0.012, 0.94, 0.91, 0.85, 5);
+      drawPart(matArm, boxMesh,  0.022, 0.27, 0, 0, 0, -0.22, 0.038, 0.12, 0.012, 0.86, 0.26, 0.18, 5);
+    }
+  }
+
+  function drawOilLamp(lx, lz, t) {
+    // 石質小圓墊＋青銅高足燈盞＋探出燈芯＋雙層搖曳火苗
+    drawObj(cylMesh, lx, 0.04, lz, 0, 0.42, 0.08, 0.42, 0.24, 0.22, 0.20, 4);
+    drawObj(oilLampSaucerMesh, lx, 0.08, lz, 0, 1.0, 1.0, 1.0, 0.48, 0.36, 0.18, 7);
+    setEulerTRS(matCharRoot, lx, 0.48, lz, 0, 0, 0, 1, 1, 1);
+    drawPart(matCharRoot, cylMesh, 0.09, 0.02, 0, 0, 0, -0.65, 0.022, 0.10, 0.022, 0.85, 0.80, 0.68, 1);
+    const flk = 1.0 + Math.sin(t * 9.0 + lx) * 0.08;
+    drawPart(matCharRoot, sphMesh, 0.12, 0.09, 0, 0, 0, 0, 0.09 * flk, 0.17 * flk, 0.09 * flk, 1.0, 0.62, 0.18, 6);
+    drawPart(matCharRoot, sphMesh, 0.12, 0.07, 0, 0, 0, 0, 0.045, 0.09, 0.045, 1.0, 0.92, 0.65, 6);
+  }
+
+  const livePosOut = [0, 0];
+  function getLiveFocusXZ(role, cue, cueElapsed) {
+    const cp = CHAR_POS[role];
+    let fx = cp[0], fz = cp[2];
+    if (role === 'queen' && cue === 'whisper_nod_leave') {
+      if (cueElapsed < 1.6) {
+        const k = Math.min(1, cueElapsed / 0.8);
+        fx = cp[0] + (-1.08 - cp[0]) * k; fz = cp[2] + (-5.48 - cp[2]) * k;
+      } else if (cueElapsed < 3.0) {
+        fx = -1.08; fz = -5.48;
+      } else {
+        const walkT = Math.min(5.2, (cueElapsed - 3.0) * 2.0);
+        fx = -1.08 + Math.min(0.6, walkT * 0.15); fz = -5.48 + walkT;
+      }
+    } else if (role === 'queen' && cue === 'queen_peek_listen') {
+      fx = -2.02; fz = 6.35;
+    } else if (role === 'queen' && cue === 'queen_walk_out') {
+      const k = Math.min(1, cueElapsed / 1.7);
+      fx = -2.02 + 2.02 * k; fz = 6.35 + (8.55 - 6.35) * k;
+    }
+    livePosOut[0] = fx; livePosOut[1] = fz;
+    return livePosOut;
+  }
+
+  function loop(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    const t = now * 0.001;
+    const cueElapsed = state.activeCue ? Math.max(0, t - state.cueStartTime) : 0;
+    const meta = getTargetMeta();
+
+    // 1. 1.20m 平視高度＋平滑阻尼步伐＋慣性轉頭＋3m 溫和輔助吸附＋舞台動作跟拍運鏡
+    if (state.started && !quizModal.classList.contains('open') && !ritualModal.classList.contains('open')) {
+      if (state.dialogueQueue && state.camFocusRole) {
+        state.player.vx = 0; state.player.vz = 0;
+        state.player.velYaw = 0; state.player.velPitch = 0;
+        // 自動微調至各幕最佳舞台觀賞位置，確保角色全身與手部括號動作不被遮擋
+        const viewSpotX = state.act === 1 ? -0.15 : (state.act === 2 ? -0.45 : 0.0);
+        const viewSpotZ = state.act === 1 ? -2.40 : (state.act === 2 ? 7.25 : -1.55);
+        state.player.x += (viewSpotX - state.player.x) * Math.min(1, dt * 3.2);
+        state.player.z += (viewSpotZ - state.player.z) * Math.min(1, dt * 3.2);
+        state.player.y += (BASE_EYE_Y - state.player.y) * Math.min(1, dt * 4.0);
+
+        const fp = getLiveFocusXZ(state.camFocusRole, state.activeCue, cueElapsed);
+        const dx = fp[0] - state.player.x, dz = fp[1] - state.player.z;
+        const horizDist = Math.max(0.5, Math.hypot(dx, dz));
+        const targetYaw = Math.atan2(-dx, -dz);
+        let diff = targetYaw - state.player.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        state.player.yaw += diff * Math.min(1, dt * 5.2);
+        // 稍微往下含括胸口與雙手動作（讓折箭、指人、拭淚、拍頭完整入鏡）
+        const eyeTargetY = getRoleEyeHeight(state.camFocusRole) - (state.camFocusRole === 'bow' ? 0.0 : 0.14);
+        const targetPitch = Math.max(-0.55, Math.min(0.65, Math.atan2(eyeTargetY - state.player.y, horizDist)));
+        state.player.pitch += (targetPitch - state.player.pitch) * Math.min(1, dt * 5.2);
+      } else {
+        // 慣性轉頭阻尼衰減（放手後絲滑減速）
+        if (!dragActive && lookTouchId === null) {
+          state.player.yaw += state.player.velYaw * dt;
+          state.player.pitch = Math.max(-1.05, Math.min(1.05, state.player.pitch + state.player.velPitch * dt));
+          const lookDamp = Math.exp(-dt * 9.2);
+          state.player.velYaw *= lookDamp;
+          state.player.velPitch *= lookDamp;
+
+          // 走近目標角色／物件 3m 內時，輕微柔和輔助朝目標五官微調（減少瞄準難度）
+          if (meta) {
+            const cp = CHAR_POS[meta.key];
+            const dx = cp[0] - state.player.x, dz = cp[2] - state.player.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist < 3.0 && dist > 0.55) {
+              const tYaw = Math.atan2(-dx, -dz);
+              let dYaw = tYaw - state.player.yaw;
+              while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+              while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+              if (Math.abs(dYaw) < 1.15) {
+                const assist = (1.0 - dist / 3.0) * dt * 1.45;
+                state.player.yaw += dYaw * assist;
+                const tPitch = Math.atan2(getRoleEyeHeight(meta.key) - state.player.y, dist);
+                state.player.pitch += (tPitch - state.player.pitch) * assist * 0.85;
+              }
+            }
+          }
+        }
+
+        const maxSpeed = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 6.8 : 3.9;
+        let fwd = 0, strafe = 0, up = 0;
+        if (state.keys['KeyW'] || state.keys['ArrowUp']) fwd += 1;
+        if (state.keys['KeyS'] || state.keys['ArrowDown']) fwd -= 1;
+        if (state.keys['KeyD'] || state.keys['ArrowRight']) strafe += 1;
+        if (state.keys['KeyA'] || state.keys['ArrowLeft']) strafe -= 1;
+        if (state.keys['KeyE']) up += 1; if (state.keys['KeyQ']) up -= 1;
+        fwd -= state.joyY; strafe += state.joyX; up += state.elevDir;
+
+        const inLen = Math.hypot(fwd, strafe);
+        if (inLen > 1) { fwd /= inLen; strafe /= inLen; }
+        const sy = Math.sin(state.player.yaw), cy = Math.cos(state.player.yaw);
+        const targetVx = (-sy * fwd + cy * strafe) * maxSpeed;
+        const targetVz = (-cy * fwd - sy * strafe) * maxSpeed;
+        const accelRate = inLen > 0.02 ? 9.5 : 8.0;
+        const blend = 1.0 - Math.exp(-accelRate * dt);
+        state.player.vx += (targetVx - state.player.vx) * blend;
+        state.player.vz += (targetVz - state.player.vz) * blend;
+
+        let nx = state.player.x + state.player.vx * dt;
+        let nz = state.player.z + state.player.vz * dt;
+        const wasIn = Math.abs(state.player.x) < 6.55 && Math.abs(state.player.z) < 6.55;
+        const willIn = Math.abs(nx) < 6.75 && Math.abs(nz) < 6.75;
+        if (wasIn !== willIn && !(Math.abs(nx) < 1.95 && nz > 5.5)) { nx = state.player.x; nz = state.player.z; state.player.vx = 0; state.player.vz = 0; }
+        // 中央三足大火盆 (0, -0.6)、國王四柱木床與案几木凳碰撞
+        if (Math.hypot(nx, nz + 0.6) < 1.25) { nx = state.player.x; nz = state.player.z; }
+        if (Math.abs(nx) < 1.45 && nz < -4.15 && nz > -6.6) { nx = state.player.x; nz = state.player.z; }
+        if (Math.hypot(nx, nz) < 45) { state.player.x = nx; state.player.z = nz; }
+
+        state.player.elevOffset = Math.max(0.0, Math.min(7.2, state.player.elevOffset + up * 3.2 * dt));
+        const curSpeed = Math.hypot(state.player.vx, state.player.vz);
+        let bobOffset = 0.0;
+        if (state.player.elevOffset < 0.05 && curSpeed > 0.12) {
+          state.player.walkPhase += curSpeed * dt * 2.6;
+          bobOffset = Math.sin(state.player.walkPhase) * 0.015 * Math.min(1.0, curSpeed / 3.9);
+        } else {
+          state.player.walkPhase = 0.0;
+        }
+        state.player.y = BASE_EYE_Y + state.player.elevOffset + bobOffset;
+      }
+    }
+
+    const insideTent = Math.abs(state.player.x) < 6.6 && Math.abs(state.player.z) < 6.6;
+    sound.updateAmbient(dt, state.act, insideTent);
+
+    // 2. 更新粒子
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      pLife[i] -= dt;
+      pPos[i*3] += pVel[i*3]*dt; pPos[i*3+1] += pVel[i*3+1]*dt; pPos[i*3+2] += pVel[i*3+2]*dt;
+      if (pLife[i] <= 0) resetParticle(i, false);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, partPosBO); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pPos);
+    gl.bindBuffer(gl.ARRAY_BUFFER, partColBO); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pCol);
+    gl.bindBuffer(gl.ARRAY_BUFFER, partSizeBO); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pSize);
+
+    // 3. 準心焦點與下一步目標偵測
+    state.focusTarget = null;
+    if (meta && !state.dialogueQueue) {
+      const cp = CHAR_POS[meta.key];
+      const dist = Math.hypot(state.player.x - cp[0], state.player.z - cp[2]);
+      if (dist < 4.8) {
+        state.focusTarget = meta;
+        crossDot.classList.add('active');
+        focusLabel.textContent = meta.label;
+        focusLabel.classList.add('visible');
+        interactBtn.style.display = 'block';
+        interactBtn.textContent = meta.btn;
+      }
+    }
+    if (!state.focusTarget) {
+      crossDot.classList.remove('active');
+      focusLabel.classList.remove('visible');
+      interactBtn.style.display = 'none';
+    }
+
+    hudAct.textContent = state.act === 1 ? '第一幕｜國王房間' : (state.act === 2 ? '第二幕｜國王房間外' : '第三幕｜國王房間');
+    hudProg.textContent = state.ritualDone ? '全劇終・自由重遊' : `第 ${state.act} / 3 幕`;
+    hudZone.textContent = insideTent ? '位置：王庭大軍帳內' : '位置：夜色草原';
+    hudTask.textContent = meta ? meta.hint : '全劇終！可自由漫遊帳殿與星夜草原';
+
+    // 4. 繪製星空
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    setPerspective(matProj, 1.02, canvas.width / canvas.height, 0.1, 140.0);
+    setView(matView, state.player.x, state.player.y, state.player.z, state.player.yaw, state.player.pitch);
+    mulMat4(matVP, matProj, matView);
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(skyProg);
+    setView(matModel, 0, 0, 0, state.player.yaw, state.player.pitch);
+    invProj.fill(0); invProj[0] = 1/matProj[0]; invProj[5] = 1/matProj[5]; invProj[11] = 1/matProj[14]; invProj[14] = -1; invProj[15] = matProj[10]/matProj[14];
+    invViewRot.set([matView[0],matView[1],matView[2],0, matView[4],matView[5],matView[6],0, matView[8],matView[9],matView[10],0, 0,0,0,1]);
+    mulMat4(invVP, invViewRot, invProj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(skyProg, 'uInvVP'), false, invVP);
+    gl.uniform1f(gl.getUniformLocation(skyProg, 'uTime'), t);
+    gl.uniform1f(gl.getUniformLocation(skyProg, 'uMeteorIntensity'), state.meteorIntensity);
+    gl.bindVertexArray(skyVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // 5. 繪製 3D 場景與四大組高精細物理部件
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(mainProg);
+    gl.uniformMatrix4fv(uVP, false, matVP);
+    gl.uniform3f(uCamPos, state.player.x, state.player.y, state.player.z);
+    gl.uniform1f(uTime, t);
+    gl.uniform1f(uFireInt, state.firstActHealed ? 1.28 : 0.72);
+    gl.uniform1f(uGoldBurst, state.goldBurst);
+    gl.uniform3fv(uLampLoc, lampFlat);
+
+    // 草原、王庭基座與圖騰地毯
+    drawObj(boxMesh, 0, -0.25, 0, 0, 110, 0.5, 110, 0.14, 0.22, 0.14, 0);
+    drawObj(boxMesh, 0, 0.03, 0, 0, 13.5, 0.06, 13.5, 0.42, 0.27, 0.16, 4);
+    drawObj(boxMesh, 0, 0.062, -0.5, 0, 8.8, 0.025, 10.6, 0.55, 0.14, 0.12, 3);
+
+    // 【部件組 4】王庭方形大軍帳：帆布牆、原木斜撐桁架、井字木格天窗、雙側束繩垂褶門簾與旗桿矛頭
+    drawObj(boxMesh, 0, 2.2, -6.7, 0, 13.6, 4.4, 0.24, 0.42, 0.34, 0.24, 1);
+    drawObj(boxMesh, -6.7, 2.2, 0, 0, 0.24, 4.4, 13.6, 0.42, 0.34, 0.24, 1);
+    drawObj(boxMesh, 6.7, 2.2, 0, 0, 0.24, 4.4, 13.6, 0.42, 0.34, 0.24, 1);
+    drawObj(boxMesh, -4.5, 2.2, 6.7, 0, 4.6, 4.4, 0.24, 0.42, 0.34, 0.24, 1);
+    drawObj(boxMesh, 4.5, 2.2, 6.7, 0, 4.6, 4.4, 0.24, 0.42, 0.34, 0.24, 1);
+    drawObj(boxMesh, 0, 4.30, 6.62, 0, 4.8, 0.46, 0.34, 0.32, 0.18, 0.10, 2); // 大門厚實木門楣（完整收邊門簾頂端）
+    // 屋頂帆布（中央留出天窗透出星月）
+    setEulerTRS(matCharRoot, 0, 0, 0, 0, 0, 0, 1, 1, 1);
+    drawPart(matCharRoot, boxMesh, -3.95, 4.82, 0, 0, 0,  0.14, 5.9, 0.18, 13.8, 0.36, 0.26, 0.18, 1);
+    drawPart(matCharRoot, boxMesh,  3.95, 4.82, 0, 0, 0, -0.14, 5.9, 0.18, 13.8, 0.36, 0.26, 0.18, 1);
+    drawObj(boxMesh, 0, 5.20, -4.65, 0, 2.2, 0.18, 4.5, 0.36, 0.26, 0.18, 1);
+    drawObj(boxMesh, 0, 5.20,  4.65, 0, 2.2, 0.18, 4.5, 0.36, 0.26, 0.18, 1);
+    // 井字木格天窗框 (x:-1.05..1.05, z:-2.4..2.4)
+    drawObj(boxMesh, -1.05, 5.18, 0, 0, 0.16, 0.22, 4.9, 0.30, 0.17, 0.09, 2);
+    drawObj(boxMesh,  1.05, 5.18, 0, 0, 0.16, 0.22, 4.9, 0.30, 0.17, 0.09, 2);
+    drawObj(boxMesh, -0.35, 5.18, 0, 0, 0.08, 0.14, 4.8, 0.34, 0.20, 0.10, 2);
+    drawObj(boxMesh,  0.35, 5.18, 0, 0, 0.08, 0.14, 4.8, 0.34, 0.20, 0.10, 2);
+    drawObj(boxMesh, 0, 5.18, -2.4, 0, 2.26, 0.22, 0.16, 0.30, 0.17, 0.09, 2);
+    drawObj(boxMesh, 0, 5.18,  2.4, 0, 2.26, 0.22, 0.16, 0.30, 0.17, 0.09, 2);
+    drawObj(boxMesh, 0, 5.18, -0.8, 0, 2.1,  0.14, 0.08, 0.34, 0.20, 0.10, 2);
+    drawObj(boxMesh, 0, 5.18,  0.8, 0, 2.1,  0.14, 0.08, 0.34, 0.20, 0.10, 2);
+    // 四角大木柱＋門柱＋帳頂原木橫樑與斜撐桁架
+    for (let i = 0; i < 4; i++) drawObj(cylMesh, TENT_CORNERS[i][0], 2.35, TENT_CORNERS[i][1], 0, 0.38, 4.7, 0.38, 0.33, 0.19, 0.10, 2);
+    drawObj(cylMesh, -2.25, 2.2, 6.65, 0, 0.28, 4.4, 0.28, 0.34, 0.20, 0.10, 2);
+    drawObj(cylMesh,  2.25, 2.2, 6.65, 0, 0.28, 4.4, 0.28, 0.34, 0.20, 0.10, 2);
+    for (let i = 0; i < BEAM_ZS.length; i++) {
+      const bz = BEAM_ZS[i];
+      drawObj(boxMesh, 0, 4.32, bz, 0, 13.0, 0.20, 0.20, 0.31, 0.18, 0.09, 2); // 東西向大橫樑
+      drawPart(matCharRoot, cylMesh, -5.6, 3.72, bz, 0, 0, -0.72, 0.14, 1.55, 0.14, 0.34, 0.20, 0.10, 2); // 左斜撐
+      drawPart(matCharRoot, cylMesh,  5.6, 3.72, bz, 0, 0,  0.72, 0.14, 1.55, 0.14, 0.34, 0.20, 0.10, 2); // 右斜撐
+    }
+    // 正門左右雙側金繩束起立體垂褶門簾＋金繩環與流蘇
+    drawObj(curtainLeftMesh,  0, 0, 6.56, 0, 1, 1, 1, 0.62, 0.16, 0.14, 5);
+    drawObj(curtainRightMesh, 0, 0, 6.56, 0, 1, 1, 1, 0.62, 0.16, 0.14, 5);
+    drawObj(cylMesh, -1.96, 1.72, 6.56, 0, 0.42, 0.09, 0.26, 0.92, 0.74, 0.24, 7);
+    drawObj(cylMesh,  1.96, 1.72, 6.56, 0, 0.42, 0.09, 0.26, 0.92, 0.74, 0.24, 7);
+    drawObj(cylMesh, -1.82, 1.44, 6.62, 0, 0.07, 0.38, 0.07, 0.90, 0.68, 0.18, 5);
+    drawObj(cylMesh,  1.82, 1.44, 6.62, 0, 0.07, 0.38, 0.07, 0.90, 0.68, 0.18, 5);
+    // 旗桿、飄揚王旗與頂端金屬矛頭紅纓
+    drawObj(cylMesh, 0, 6.1, 6.65, 0, 0.13, 3.3, 0.13, 0.38, 0.23, 0.11, 2);
+    drawObj(sphMesh, 0, 7.72, 6.65, 0, 0.24, 0.16, 0.24, 0.85, 0.16, 0.12, 5);
+    drawObj(spearTipMesh, 0, 7.75, 6.65, 0, 1.15, 1.15, 1.15, 0.88, 0.90, 0.94, 7);
+    drawObj(boxMesh, 0.76, 7.12, 6.65, Math.sin(t*3)*0.15, 1.45, 0.82, 0.04, 0.78, 0.18, 0.12, 5);
+
+    // 【部件組 2】雙耳三足鑄鐵大火盆＋實心八角青石底座＋交錯焦木柴＋多塊熾熱呼吸炭芯
+    drawObj(boxMesh, 0, 0.08, -0.6, 0, 1.55, 0.06, 1.55, 0.24, 0.23, 0.22, 4);
+    drawObj(boxMesh, 0, 0.082, -0.6, 0.7854, 1.55, 0.06, 1.55, 0.25, 0.24, 0.23, 4);
+    for (let i = 0; i < 3; i++) {
+      const fa = BRAZIER_FEET[i];
+      setEulerTRS(matCharRoot, Math.cos(fa)*0.56, 0.20, -0.6 + Math.sin(fa)*0.56, 0, -fa, -0.32, 1, 1, 1);
+      drawPart(matCharRoot, cylMesh, 0, 0, 0, 0, 0, 0, 0.15, 0.34, 0.15, 0.15, 0.15, 0.17, 4);
+      drawPart(matCharRoot, sphMesh, 0.04, -0.15, 0, 0, 0, 0, 0.19, 0.10, 0.19, 0.18, 0.17, 0.18, 4);
+    }
+    drawObj(brazierBowlMesh, 0, 0.24, -0.6, 0, 1.0, 1.0, 1.0, 0.17, 0.17, 0.19, 4);
+    // 雙側鑄鐵圓環提耳
+    setEulerTRS(matCharRoot, 0, 0.58, -0.6, 0, 0, 0, 1, 1, 1);
+    drawPart(matCharRoot, cylMesh, -0.88, 0, 0, 0.35, 0, 0.2, 0.05, 0.24, 0.18, 0.22, 0.21, 0.23, 7);
+    drawPart(matCharRoot, cylMesh,  0.88, 0, 0, 0.35, 0, -0.2, 0.05, 0.24, 0.18, 0.22, 0.21, 0.23, 7);
+    drawObj(cylMesh, 0, 0.44, -0.6, 0, 1.18, 0.08, 1.18, 0.14, 0.11, 0.10, 4); // 炭灰底床
+    // 交錯焦木柴
+    for (let i = 0; i < FIRE_LOGS.length; i++) {
+      const lg = FIRE_LOGS[i];
+      setEulerTRS(matArm, lg[0], lg[1], -0.6 + lg[2], lg[3], lg[4], lg[5], 1, 1, 1);
+      drawPart(matArm, cylMesh, 0, 0, 0, 0, 0, 0, 0.10, 0.68, 0.10, 0.22, 0.13, 0.08, 2);
+      drawPart(matArm, sphMesh, 0, 0.28, 0, 0, 0, 0, 0.105, 0.12, 0.105, 1.0, 0.38, 0.08, 6);
+    }
+    // 多塊熾熱呼吸炭芯
+    const coalPulse = (state.firstActHealed ? 1.15 : 0.82);
+    for (let i = 0; i < FIRE_COALS.length; i++) {
+      const c = FIRE_COALS[i];
+      const glow = coalPulse * (0.85 + 0.18 * Math.sin(t * 2.4 + c[4]));
+      drawObj(sphMesh, c[0], c[1], -0.6 + c[2], c[4], c[3]*1.25, c[3]*0.72, c[3], 1.0 * glow, 0.42 * glow, 0.09 * glow, 6);
+    }
+
+    // 【部件組 1】課本 P.104 國王深木四柱護欄木床＋蓬鬆灰白毛皮軟靠墊＋Loft 曲面摺紋毛絨被
+    // 四支床柱（床頭雙高柱 1.16m、床尾雙矮柱 0.76m 對齊課本插畫）
+    drawObj(boxMesh, -1.12, 0.58, -6.38, 0, 0.14, 1.16, 0.14, 0.27, 0.15, 0.08, 2);
+    drawObj(boxMesh,  1.12, 0.58, -6.38, 0, 0.14, 1.16, 0.14, 0.27, 0.15, 0.08, 2);
+    drawObj(sphMesh, -1.12, 1.20, -6.38, 0, 0.17, 0.14, 0.17, 0.34, 0.20, 0.10, 2);
+    drawObj(sphMesh,  1.12, 1.20, -6.38, 0, 0.17, 0.14, 0.17, 0.34, 0.20, 0.10, 2);
+    drawObj(boxMesh, -1.12, 0.38, -4.42, 0, 0.14, 0.76, 0.14, 0.27, 0.15, 0.08, 2);
+    drawObj(boxMesh,  1.12, 0.38, -4.42, 0, 0.14, 0.76, 0.14, 0.27, 0.15, 0.08, 2);
+    // 床框、床頭高板、床尾護欄與床墊
+    drawObj(boxMesh, 0, 0.34, -5.40, 0, 2.22, 0.22, 1.96, 0.30, 0.17, 0.09, 2);
+    drawObj(boxMesh, 0, 0.48, -5.40, 0, 2.12, 0.10, 1.88, 0.82, 0.76, 0.66, 1); // 亞麻床墊
+    drawObj(boxMesh, 0, 0.80, -6.38, 0, 2.16, 0.68, 0.09, 0.31, 0.18, 0.10, 2); // 床頭木板
+    drawObj(boxMesh, 0, 1.13, -6.38, 0, 2.26, 0.07, 0.12, 0.25, 0.14, 0.07, 2); // 床頭頂線板
+    drawObj(boxMesh, 0, 0.56, -4.42, 0, 2.16, 0.26, 0.08, 0.31, 0.18, 0.10, 2); // 床尾護欄板
+    drawObj(boxMesh, 0, 0.70, -4.42, 0, 2.20, 0.06, 0.11, 0.25, 0.14, 0.07, 2); // 床尾上橫欄
+    // 蓬鬆灰白毛皮弧面大靠墊（非圓球！）
+    setEulerTRS(matCharRoot, 0, 0.90, -6.18, 0.18, 0, 0, 1, 1, 1);
+    drawPart(matCharRoot, pillowMesh, 0, 0, 0, 0, 0, 0, 1.0, 1.0, 1.0, 0.74, 0.69, 0.64, 8);
+    // 自訂 Loft 曲面米駝色縱向摺紋毛絨棉被（含淺米反折被領＋金黃內裡滾邊）
+    drawObj(quiltMesh, 0, 0, 0, 0, 1, 1, 1, 0.78, 0.67, 0.54, 11);
+
+    // 【部件組 3】床前朱紅渦紋皮箭袋（課本 P.104）、王后四腳橫棖木凳、矮案几與青瓷藥碗竹簡、掛牆弓箭與帳外器物
+    // 1. 床前左下方斜靠朱紅渦紋皮箭袋＋整簇白羽箭（100% 還原課本 P.104 左下角構圖）
+    drawQuiverBundle(-0.78, 0.22, -4.18, 0.22, 0.15, 1.38, true);
+
+    // 2. 王后四腳橫棖木方凳 (中心 x=-2.05, z=-4.85)
+    setEulerTRS(matCharRoot, -2.05, 0.06, -4.85, 0, 0.62, 0, 1, 1, 1);
+    drawPart(matCharRoot, boxMesh, 0, 0.35, 0, 0, 0, 0, 0.58, 0.06, 0.48, 0.38, 0.23, 0.12, 2); // 凳面
+    drawPart(matCharRoot, boxMesh, -0.23, 0.17, -0.18,  0.06, 0,  0.06, 0.065, 0.34, 0.065, 0.30, 0.17, 0.09, 2);
+    drawPart(matCharRoot, boxMesh,  0.23, 0.17, -0.18,  0.06, 0, -0.06, 0.065, 0.34, 0.065, 0.30, 0.17, 0.09, 2);
+    drawPart(matCharRoot, boxMesh, -0.23, 0.17,  0.18, -0.06, 0,  0.06, 0.065, 0.34, 0.065, 0.30, 0.17, 0.09, 2);
+    drawPart(matCharRoot, boxMesh,  0.23, 0.17,  0.18, -0.06, 0, -0.06, 0.065, 0.34, 0.065, 0.30, 0.17, 0.09, 2);
+    drawPart(matCharRoot, boxMesh, 0, 0.13, -0.18, 0, 0, 0, 0.44, 0.04, 0.04, 0.28, 0.16, 0.08, 2); // 前後橫棖
+    drawPart(matCharRoot, boxMesh, 0, 0.13,  0.18, 0, 0, 0, 0.44, 0.04, 0.04, 0.28, 0.16, 0.08, 2);
+    drawPart(matCharRoot, boxMesh, -0.23, 0.15, 0, 0, 0, 0, 0.04, 0.04, 0.34, 0.28, 0.16, 0.08, 2); // 左右橫棖
+    drawPart(matCharRoot, boxMesh,  0.23, 0.15, 0, 0, 0, 0, 0.04, 0.04, 0.34, 0.28, 0.16, 0.08, 2);
+
+    // 3. 床右側雙腳矮案几＋迴轉體青瓷藥碗＋竹簡卷軸 (x=1.72, z=-4.95)
+    setEulerTRS(matCharRoot, 1.72, 0.06, -4.95, 0, -0.35, 0, 1, 1, 1);
+    drawPart(matCharRoot, boxMesh, 0, 0.36, 0, 0, 0, 0, 1.05, 0.05, 0.56, 0.36, 0.21, 0.11, 2); // 案面
+    drawPart(matCharRoot, cylMesh, -0.52, 0.38, 0, 1.5708, 0, 0, 0.07, 0.56, 0.07, 0.28, 0.16, 0.08, 2); // 卷書翹頭
+    drawPart(matCharRoot, cylMesh,  0.52, 0.38, 0, 1.5708, 0, 0, 0.07, 0.56, 0.07, 0.28, 0.16, 0.08, 2);
+    drawPart(matCharRoot, boxMesh, -0.38, 0.18, 0, 0, 0, 0, 0.07, 0.35, 0.46, 0.29, 0.16, 0.08, 2); // 雙几腳
+    drawPart(matCharRoot, boxMesh,  0.38, 0.18, 0, 0, 0, 0, 0.07, 0.35, 0.46, 0.29, 0.16, 0.08, 2);
+    drawPart(matCharRoot, boxMesh, 0, 0.03, 0, 0, 0, 0, 0.92, 0.04, 0.50, 0.26, 0.14, 0.07, 2); // 托泥底座
+    // 青瓷藥碗＋深褐湯藥＋小瓷匙
+    drawPart(matCharRoot, porcelainBowlMesh, -0.18, 0.385, 0.04, 0, 0, 0, 1.0, 1.0, 1.0, 0.68, 0.82, 0.76, 7);
+    drawPart(matCharRoot, cylMesh, -0.18, 0.48, 0.04, 0, 0, 0, 0.24, 0.015, 0.24, 0.24, 0.13, 0.07, 4);
+    drawPart(matCharRoot, boxMesh, -0.10, 0.52, 0.04, 0, 0.2, 0.55, 0.16, 0.02, 0.03, 0.85, 0.90, 0.88, 7);
+    // 竹簡卷軸
+    drawPart(matCharRoot, boxMesh,  0.20, 0.395, -0.02, 0, 0.15, 0, 0.30, 0.02, 0.24, 0.82, 0.70, 0.45, 2);
+    drawPart(matCharRoot, cylMesh,  0.05, 0.41,  -0.04, 1.5708, 0, -0.15, 0.055, 0.26, 0.055, 0.76, 0.62, 0.36, 2);
+    drawPart(matCharRoot, cylMesh,  0.34, 0.41,   0.00, 1.5708, 0, -0.15, 0.045, 0.26, 0.045, 0.76, 0.62, 0.36, 2);
+
+    // 4. 軟榻右側牆上掛著的弓箭（木質掛板＋彎曲長弓＋弓弦＋帶箭頭箭羽之雙箭）
+    drawObj(boxMesh, 2.6, 2.25, -6.54, 0, 1.55, 1.05, 0.08, 0.28, 0.16, 0.09, 2);
+    setEulerTRS(matCharRoot, 2.6, 2.25, -6.45, 0, 0, 0, 1, 1, 1);
+    drawPart(matCharRoot, cylMesh, -0.32,  0.00, 0, 0, 0,  0.0,  0.07, 0.34, 0.07, 0.35, 0.20, 0.10, 2);
+    drawPart(matCharRoot, cylMesh, -0.25,  0.24, 0, 0, 0, -0.48, 0.055, 0.26, 0.055, 0.62, 0.38, 0.18, 2);
+    drawPart(matCharRoot, cylMesh, -0.10,  0.40, 0, 0, 0, -0.95, 0.045, 0.22, 0.045, 0.88, 0.68, 0.28, 7);
+    drawPart(matCharRoot, cylMesh, -0.25, -0.24, 0, 0, 0,  0.48, 0.055, 0.26, 0.055, 0.62, 0.38, 0.18, 2);
+    drawPart(matCharRoot, cylMesh, -0.10, -0.40, 0, 0, 0,  0.95, 0.045, 0.22, 0.045, 0.88, 0.68, 0.28, 7);
+    drawPart(matCharRoot, cylMesh, -0.02,  0.00, 0, 0, 0,  0.0,  0.015, 0.88, 0.015, 0.92, 0.88, 0.78, 5);
+    for (let idx = 0; idx < 2; idx++) {
+      const ax = WALL_ARROWS_X[idx], tilt = idx === 0 ? 0.28 : -0.22;
+      setEulerTRS(matArm, ax, 0.0, 0.02, 0, 0, tilt, 1, 1, 1);
+      mulMat4(matArm, matCharRoot, matArm);
+      drawPart(matArm, cylMesh, 0,  0.00, 0, 0, 0, 0, 0.035, 0.82, 0.035, 0.78, 0.56, 0.24, 2);
+      drawPart(matArm, boxMesh, 0,  0.43, 0, 0, 0, 0.785, 0.08, 0.08, 0.02, 0.88, 0.90, 0.95, 7);
+      drawPart(matArm, boxMesh, -0.03, -0.36, 0, 0, 0,  0.3, 0.05, 0.14, 0.015, 0.86, 0.24, 0.18, 5);
+      drawPart(matArm, boxMesh,  0.03, -0.36, 0, 0, 0, -0.3, 0.05, 0.14, 0.015, 0.95, 0.92, 0.86, 5);
+    }
+
+    // 5. 帳外兩組束口皮箭袋（插滿羽箭）＋兩盞高足燈盞寫實油燈
+    drawOilLamp(-3.2, 9.8, t);
+    drawOilLamp( 3.2, 9.8, t);
+    drawQuiverBundle(-0.18, 0.45, 10.15, 0.16,  0.25,  0.12, true);
+    drawQuiverBundle( 0.22, 0.44, 10.22, -0.12, -0.35, -0.18, false);
+
+    // 6 位高精細角色（傳入即時括號動作代碼、經過秒數與張口說話狀態）
+    for (let i = 0; i < CHAR_NAMES.length; i++) {
+      const r = CHAR_NAMES[i], cp = CHAR_POS[r];
+      const talking = !!(state.activeTalkers && state.activeTalkers.indexOf(r) !== -1);
+      drawDetailedCharacter(r, cp[0], cp[1], cp[2], cp[3], t, state.act, state.player.x, state.player.z, state.ritualDone, state.firstActHealed, state.activeCue, cueElapsed, talking);
+    }
+
+    // 目標角色／弓箭頭頂金色八面體晶石光標
+    if (meta && !state.dialogueQueue) {
+      const cp = CHAR_POS[meta.key];
+      const bob = Math.sin(t * 3.5) * 0.09;
+      const markerH = meta.key === 'bow' ? 0.68 : (meta.key === 'king' ? 1.76 : 2.08);
+      setEulerTRS(matCharRoot, cp[0], cp[1] + markerH + bob, cp[2], 0, t * 2.4, 0, 1, 1, 1);
+      drawPart(matCharRoot, spearTipMesh, 0, 0, 0, 0, 0, 0, 1.35, 0.42, 1.35, 1.0, 0.84, 0.25, 6);
+      drawPart(matCharRoot, spearTipMesh, 0, 0, 0, 3.14159, 0, 0, 1.35, 0.42, 1.35, 1.0, 0.84, 0.25, 6);
+    }
+
+    // 6. 落地柔和接觸暗影 Pass（Contact Shadows，消除所有家具與角色懸空感）
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    drawContactShadow(0, 0.078, -5.40, 2.65, 2.35, 0.62);     // 國王四柱木床底暗影
+    drawContactShadow(-0.78, 0.078, -4.18, 1.15, 0.55, 0.50); // 床前紅箭袋暗影
+    drawContactShadow(-2.05, 0.078, -4.85, 0.88, 0.78, 0.55); // 王后四腳木凳暗影
+    drawContactShadow(1.72, 0.078, -4.95, 1.32, 0.82, 0.55);  // 矮案几暗影
+    drawContactShadow(0, 0.078, -0.60, 2.35, 2.35, 0.65);     // 中央三足大火盆暗影
+    drawContactShadow(-3.2, 0.012, 9.8, 0.75, 0.75, 0.52);    // 帳外左油燈暗影
+    drawContactShadow( 3.2, 0.012, 9.8, 0.75, 0.75, 0.52);    // 帳外右油燈暗影
+    drawContactShadow(0.02, 0.012, 10.18, 1.15, 0.85, 0.58);  // 帳外箭袋群暗影
+    for (let i = 1; i < CHAR_NAMES.length; i++) {
+      const cp = CHAR_POS[CHAR_NAMES[i]];
+      const sy = Math.abs(cp[0]) < 6.5 && Math.abs(cp[2]) < 6.5 ? 0.078 : 0.012;
+      drawContactShadow(cp[0], sy, cp[2], 0.85, 0.85, 0.46);
+    }
+
+    // 7. 雙層 3D 發光粒子 Pass
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.useProgram(partProg); gl.uniformMatrix4fv(gl.getUniformLocation(partProg, 'uVP'), false, matVP);
+    gl.bindVertexArray(partVAO); gl.drawArrays(gl.POINTS, 0, MAX_PARTICLES);
+    gl.depthMask(true); gl.disable(gl.BLEND);
+
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
