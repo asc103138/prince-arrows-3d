@@ -1420,6 +1420,36 @@
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
   }
 
+  const TEN_BUNDLE_OFFSETS = [
+    [ 0.000,  0.000],
+    [ 0.036,  0.000], [-0.036,  0.000],
+    [ 0.018,  0.032], [-0.018,  0.032],
+    [ 0.018, -0.032], [-0.018, -0.032],
+    [ 0.056,  0.022], [-0.056,  0.022],
+    [ 0.000, -0.060]
+  ];
+
+  function drawSingleArrow3D(parentMat, tx, ty, tz, rx, ry, rz, len, rad, hasHead, hasFletching, isGold) {
+    setEulerTRS(matArm, tx, ty, tz, rx, ry, rz, 1, 1, 1);
+    mulMat4(matArm, parentMat, matArm);
+    const matType = isGold ? 6 : 2;
+    const sr = isGold ? 1.0 : 0.82, sg = isGold ? 0.82 : 0.58, sb = isGold ? 0.28 : 0.26;
+    // 箭桿（木紋 / 金箭）
+    drawPart(matArm, cylMesh, 0, 0, 0, 0, 0, 0, rad * 2.0, len, rad * 2.0, sr, sg, sb, matType);
+    // 流線金屬箭簇（沿局部 +Y 軸尖端）
+    if (hasHead) {
+      const tipScale = rad * 12.5;
+      drawPart(matArm, spearTipMesh, 0, len * 0.5 - 0.01, 0, 0, 0, 0, tipScale, tipScale * 1.15, tipScale, isGold ? 1.0 : 0.86, isGold ? 0.92 : 0.88, isGold ? 0.45 : 0.92, isGold ? 6 : 7);
+    }
+    // 箭尾紅白箭羽與箭筈金銅環（沿局部 -Y 軸尾端）
+    if (hasFletching) {
+      const fY = -len * 0.5 + 0.08;
+      drawPart(matArm, boxMesh, -rad * 1.9, fY, 0, 0, 0,  0.20, rad * 2.6, 0.13, rad * 0.75, 0.94, 0.91, 0.85, 5);
+      drawPart(matArm, boxMesh,  rad * 1.9, fY, 0, 0, 0, -0.20, rad * 2.6, 0.13, rad * 0.75, 0.86, 0.26, 0.18, 5);
+      drawPart(matArm, cylMesh, 0, -len * 0.5 + 0.01, 0, 0, 0, 0, rad * 2.3, 0.025, rad * 2.3, 0.88, 0.68, 0.24, 7);
+    }
+  }
+
   function drawDetailedCharacter(role, basePx, basePy, basePz, baseYaw, time, act, playerX, playerZ, ritualDone, healed, activeCue, cueElapsed, isTalking) {
     let px = basePx, py = basePy, pz = basePz, yaw = baseYaw;
     let walkSwing = 0;
@@ -1759,20 +1789,28 @@
     // 第三幕括號劇情實景 3D 箭矢互動道具（拿起一枝箭折斷 ／ 王后交出十枝箭 ／ 三兄弟輪流搶折十枝箭）
     if (role === 'p1' && activeCue === 'p1_snap_arrow') {
       if (cueElapsed <= 0.7) {
-        drawPart(matCharRoot, cylMesh, 0, 1.02, 0.34, 0, 0, 1.5708, 0.035, 0.78, 0.035, 0.82, 0.58, 0.26, 2);
+        // 完整一枝箭：木紋箭桿 + 金屬箭簇 + 紅白箭羽
+        drawSingleArrow3D(matCharRoot, 0, 1.02, 0.34, 0, 0, -1.5708, 0.78, 0.018, true, true, false);
       } else {
-        drawPart(matCharRoot, cylMesh, -0.20, 0.98, 0.34, 0, 0,  1.15, 0.035, 0.38, 0.035, 0.82, 0.58, 0.26, 2);
-        drawPart(matCharRoot, cylMesh,  0.20, 0.98, 0.34, 0, 0, -1.15, 0.035, 0.38, 0.035, 0.82, 0.58, 0.26, 2);
+        // 折斷兩截：左側帶紅白箭羽、右側帶金屬箭簇
+        drawSingleArrow3D(matCharRoot, -0.20, 0.98, 0.34, 0, 0, -1.99, 0.38, 0.018, false, true, false);
+        drawSingleArrow3D(matCharRoot,  0.20, 0.98, 0.34, 0, 0, -1.15, 0.38, 0.018, true, false, false);
       }
     }
     if ((role === 'queen' && activeCue === 'queen_give_ten') ||
         (role === 'p2' && activeCue === 'p2_strain_ten') ||
         (role === 'p1' && activeCue === 'p1_sweat_ten') ||
         (role === 'p3' && activeCue === 'p3_shake_ten')) {
-      const bend = role === 'queen' ? 0 : Math.sin(time * 24.0) * 0.08;
-      drawPart(matCharRoot, cylMesh, -0.16, 1.00 + bend * 0.2, 0.35, 0, 0, 1.5708 + bend, 0.13, 0.44, 0.13, 0.76, 0.50, 0.22, 2);
-      drawPart(matCharRoot, cylMesh,  0.16, 1.00 + bend * 0.2, 0.35, 0, 0, 1.5708 - bend, 0.13, 0.44, 0.13, 0.76, 0.50, 0.22, 2);
-      drawPart(matCharRoot, cylMesh,  0.00, 1.01 + bend * 0.25, 0.35, 0, 0, 1.5708, 0.145, 0.10, 0.145, 0.94, 0.76, 0.24, 7);
+      const bend = role === 'queen' ? 0 : Math.sin(time * 24.0) * 0.06;
+      // 束成一把的十枝獨立木箭（每枝含箭桿、金屬箭簇與紅白箭羽）+ 兩道金銅束帶
+      for (let i = 0; i < TEN_BUNDLE_OFFSETS.length; i++) {
+        const off = TEN_BUNDLE_OFFSETS[i];
+        const oy = 1.00 + off[1] + bend * 0.18;
+        const oz = 0.35 + off[0];
+        drawSingleArrow3D(matCharRoot, 0, oy, oz, 0, 0, -1.5708 + bend * (i % 2 === 0 ? 1 : -0.6), 0.84, 0.014, true, true, false);
+      }
+      drawPart(matCharRoot, cylMesh, -0.10, 1.00 + bend * 0.18, 0.35, 0, 0, -1.5708, 0.16, 0.055, 0.16, 0.94, 0.76, 0.24, 7);
+      drawPart(matCharRoot, cylMesh,  0.10, 1.00 + bend * 0.18, 0.35, 0, 0, -1.5708, 0.16, 0.055, 0.16, 0.94, 0.76, 0.24, 7);
     }
 
     // 平時待機專屬代表道具（第二幕展示長短處時手持，第三幕跪在床前時收起以專注折箭演出）
@@ -1797,7 +1835,7 @@
         drawPart(matCharRoot, cylMesh,  0.52, 0.92, 0.24, -0.4, 0.2, 0, 0.06, 0.34, 0.06, 0.48, 0.28, 0.14, 2);
       }
     } else if ((ritualDone || activeCue === 'sing_together') && role !== 'king' && role !== 'queen') {
-      drawPart(matCharRoot, cylMesh, 0, 1.65 + Math.sin(time * 3.0) * 0.05, 0.18, 0, 0, 1.57, 0.14, 0.95, 0.14, 1.0, 0.82, 0.28, 6);
+      drawSingleArrow3D(matCharRoot, 0, 1.68 + Math.sin(time * 3.0) * 0.05, 0.18, 0, 0, -1.57, 0.88, 0.024, true, true, true);
     }
   }
 
